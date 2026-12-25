@@ -50,13 +50,16 @@ Postgres binds host port `5433` to avoid colliding with a local PostgreSQL insta
 | Audit logs | - | - | Yes |
 | Streamlit analytics dashboard | Blocked | Yes | Yes |
 
+### Trainer Self-Registration
+Trainers may self-register with specialization, total experience years, and 1–10 requested skills. Requested skills are stored as pending qualifications and must be approved by an Admin before the trainer can author or assign courses for that skill. Rejected qualifications display the Admin's review note in the trainer workspace.
+
 ## Key API Endpoints
 
 - **Auth**: `POST /api/auth/register` (learner only), `POST /api/auth/login`, `GET /api/auth/me`
 - **Catalog**: `GET /api/roles`, `GET /api/roles/<id>`, `GET /api/skills`, `POST /api/roles/resolve`
 - **Learner**: `GET /api/learners/<id>`, `PUT /api/learners/<id>/skills`, `PUT /api/learners/<id>/target-role`, `GET /api/learners/<id>/gaps`, `GET /api/learners/<id>/recommendations`, `GET /api/learners/<id>/roadmap`, `GET /api/learners/<id>/report`, `GET /api/learners/<id>/report/pdf`, `POST /api/learners/<id>/enrollments`, `PUT /api/learners/<id>/enrollments/<course_id>`
-- **Trainer**: `GET /api/trainer/qualifications`, `GET/POST /api/trainer/courses`, `PUT /api/trainer/courses/<id>`, `GET /api/trainer/assignable-courses`, `GET /api/trainer/learners`, `POST /api/trainer/assignments`
-- **Admin**: `GET /api/admin/overview`, `GET/POST/PUT /api/admin/trainers`, `GET/POST/PUT /api/admin/learners`, `GET /api/admin/courses`, `PUT /api/admin/courses/<id>/approval`, `PUT /api/admin/courses/<id>/visibility`, `GET /api/admin/audit`
+- **Trainer**: `GET /api/trainer/profile`, `GET /api/trainer/qualifications`, `GET/POST /api/trainer/courses`, `PUT /api/trainer/courses/<id>`, `GET /api/trainer/assignable-courses`, `GET /api/trainer/learners`, `POST /api/trainer/assignments`
+- **Admin**: `GET /api/admin/overview`, `GET/POST/PUT /api/admin/trainers`, `PUT /api/admin/trainers/<user_id>/qualifications/<skill_id>` (body `{decision:'approve'|'reject', note?}`), `GET/POST/PUT /api/admin/learners`, `GET /api/admin/courses`, `PUT /api/admin/courses/<id>/approval`, `PUT /api/admin/courses/<id>/visibility`, `GET /api/admin/audit`
 
 ## Governance Rules
 
