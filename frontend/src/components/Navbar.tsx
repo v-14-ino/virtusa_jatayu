@@ -1,5 +1,7 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { useLearner } from '../context/LearnerContext';
+import type { UserRole } from '../types';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Profile' },
@@ -8,8 +10,21 @@ const NAV_ITEMS = [
   { to: '/report', label: 'Report' },
 ];
 
+const ROLE_BADGE_CLASSES: Record<UserRole, string> = {
+  learner: 'bg-indigo-100 text-indigo-800',
+  trainer: 'bg-amber-100 text-amber-800',
+  admin: 'bg-purple-100 text-purple-800',
+};
+
 export function Navbar() {
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
   const { learner, gaps } = useLearner();
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login', { replace: true });
+  };
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
@@ -62,18 +77,35 @@ export function Navbar() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1">
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700">
-            {learner ? learner.name.charAt(0).toUpperCase() : '?'}
-          </span>
-          <div className="text-xs leading-tight">
-            <p className="font-medium text-slate-800">
-              {learner ? learner.name : 'No learner'}
-            </p>
-            <p className="text-slate-500">
-              {learner ? learner.target_role : 'Select profile'}
-            </p>
-          </div>
+        <div className="flex items-center gap-2.5">
+          {user && (
+            <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700">
+                {user.full_name.charAt(0).toUpperCase()}
+              </span>
+              <div className="text-xs leading-tight">
+                <div className="flex items-center gap-1.5">
+                  <p className="font-medium text-slate-800">{user.full_name}</p>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase ${ROLE_BADGE_CLASSES[user.role]}`}
+                  >
+                    {user.role}
+                  </span>
+                </div>
+                <p className="text-slate-500">
+                  {learner?.target_role ?? 'No target role'}
+                </p>
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+          >
+            Logout
+          </button>
         </div>
       </div>
     </header>

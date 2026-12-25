@@ -13,6 +13,7 @@ import {
   extractApiErrorMessage,
   fetchGaps,
   fetchLearner,
+  fetchMyLearnerApi,
   fetchRecommendations,
   fetchReport,
   fetchRoleById,
@@ -24,6 +25,7 @@ import {
   updateLearnerSkillsApi,
   updateTargetRoleApi,
 } from '../api/client';
+import { useAuth } from './AuthContext';
 import type {
   CreateLearnerPayload,
   Enrollment,
@@ -90,6 +92,8 @@ interface LearnerContextValue {
 const LearnerContext = createContext<LearnerContextValue | undefined>(undefined);
 
 export function LearnerProvider({ children }: { children: ReactNode }) {
+  const { user, authLearnerId, authLoading } = useAuth();
+
   const [roles, setRoles] = useState<Role[]>([]);
   const [skills, setSkills] = useState<Skill[]>([]);
   const [learnerId, setLearnerId] = useState<number | null>(null);
@@ -99,10 +103,19 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
   const [recommendations, setRecommendations] =
     useState<RecommendationResponse>(EMPTY_RECS);
   const [report, setReport] = useState<LearnerReport | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const clearError = useCallback(() => setError(null), []);
+
+  const resetLearnerState = useCallback(() => {
+    setLearnerId(null);
+    setLearner(null);
+    setTargetRoleState(null);
+    setGaps([]);
+    setRecommendations(EMPTY_RECS);
+    setReport(null);
+  }, []);
 
   const refreshLearnerBundle = useCallback(async (id: number) => {
     const learnerData = await fetchLearner(id);
@@ -124,6 +137,14 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!user) {
+      resetLearnerState();
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
     let active = true;
     const bootstrap = async () => {
       setLoading(true);
@@ -137,20 +158,32 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
         setSkills(skillsData);
         setRoles(rolesData);
 
-        try {
-          await refreshLearnerBundle(1);
-        } catch (err) {
-          if (!active) return;
-          if (isNotFoundError(err)) {
-            setLearnerId(null);
-            setLearner(null);
-            setTargetRoleState(null);
-            setGaps([]);
-            setRecommendations(EMPTY_RECS);
-            setReport(null);
-          } else {
-            throw err;
+        let targetLearnerId: number | null = authLearnerId;
+        if (targetLearnerId === null && user.role === 'learner') {
+          try {
+            const mine = await fetchMyLearnerApi();
+            targetLearnerId = mine.learner_id;
+          } catch (err) {
+            if (!isNotFoundError(err)) throw err;
           }
+        }
+        if (targetLearnerId === null && user.role !== 'learner') {
+          targetLearnerId = 1;
+        }
+
+        if (targetLearnerId !== null) {
+          try {
+            await refreshLearnerBundle(targetLearnerId);
+          } catch (err) {
+            if (!active) return;
+            if (isNotFoundError(err)) {
+              resetLearnerState();
+            } else {
+              throw err;
+            }
+          }
+        } else {
+          resetLearnerState();
         }
       } catch (err) {
         if (!active) return;
@@ -164,11 +197,10 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [refreshLearnerBundle]);
+  }, [user, authLearnerId, authLoading, refreshLearnerBundle, resetLearnerState]);
 
   const searchRoles = useCallback(async (query: string): Promise<Role[]> => {
-    const result = await fetchRoles(query, 20);
-    return result;
+    return fetchRoles(query, 20);
   }, []);
 
   const loadLearner = useCallback(
@@ -250,7 +282,10 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
       setError(null);
       try {
         let finalRoleId = resolved.role.role_id;
-        if (finalRoleId === null || (manualSkillIds && manualSkillIds.length > 0)) {
+        if (
+          finalRoleId === null ||
+          (manualSkillIds && manualSkillIds.length > 0)
+        ) {
           const persisted = await resolveRoleApi(
             resolved.role.role_name,
             false,
@@ -406,11 +441,7 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
     }
   }, [learnerId, refreshLearnerBundle]);
 
-  const enrollments = useMemo(
-    () => report?.enrollments ?? [],
-    [report]
-  );
-
+  const enrollments = useMemo(() => report?.enrollments ?? [], [report]);
   const progressPercent = report?.progress_percent ?? 0;
 
   const value = useMemo<LearnerContextValue>(

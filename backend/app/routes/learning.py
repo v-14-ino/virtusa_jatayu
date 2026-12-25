@@ -1,8 +1,10 @@
 from flask import Blueprint, jsonify, request
+from flask_jwt_extended import get_jwt_identity, jwt_required
 
 from app.extensions import db
 from app.models import Course, Learner
 from app.schemas import EnrollmentCreate, ProgressUpdate
+from app.services.auth_service import can_access_learner
 from app.services.progress import enroll_learner, update_enrollment_progress
 
 learning_bp = Blueprint(
@@ -15,7 +17,11 @@ def _error(code: str, message: str, status: int):
 
 
 @learning_bp.post("/enrollments")
+@jwt_required()
 def create_enrollment(learner_id: int):
+    user_id = int(get_jwt_identity())
+    if not can_access_learner(user_id, learner_id):
+        return _error("FORBIDDEN", "Not authorized to enroll this learner.", 403)
     learner = db.session.get(Learner, learner_id)
     if learner is None:
         return _error("NOT_FOUND", f"Learner {learner_id} not found.", 404)
@@ -32,7 +38,11 @@ def create_enrollment(learner_id: int):
 
 
 @learning_bp.put("/enrollments/<int:course_id>")
+@jwt_required()
 def update_enrollment(learner_id: int, course_id: int):
+    user_id = int(get_jwt_identity())
+    if not can_access_learner(user_id, learner_id):
+        return _error("FORBIDDEN", "Not authorized to update this enrollment.", 403)
     learner = db.session.get(Learner, learner_id)
     if learner is None:
         return _error("NOT_FOUND", f"Learner {learner_id} not found.", 404)

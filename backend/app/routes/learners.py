@@ -1,11 +1,13 @@
 from typing import Any
 
 from flask import Blueprint, jsonify, request
+from flask_jwt_extended import get_jwt_identity, jwt_required
 from sqlalchemy import select
 
 from app.extensions import db
 from app.models import Learner, LearnerSkill, Role, Skill
 from app.schemas import LearnerCreate, SkillsUpdate, TargetRoleUpdate
+from app.services.auth_service import can_access_learner, get_learner_id_for_user
 from app.services.gap_analyzer import get_gaps_response, load_learner_with_relations
 from app.services.recommender import build_recommendations
 from app.services.report import build_report
@@ -88,6 +90,21 @@ def create_learner():
     )
 
 
+@learners_bp.get("/me")
+@jwt_required()
+def get_my_learner():
+    user_id = int(get_jwt_identity())
+    learner_id = get_learner_id_for_user(user_id)
+    if learner_id is None:
+        return _error(
+            "NOT_FOUND", "No learner profile is linked to this account.", 404
+        )
+    learner = load_learner_with_relations(learner_id)
+    if learner is None:
+        return _error("NOT_FOUND", f"Learner {learner_id} not found.", 404)
+    return jsonify(_serialize_learner(learner)), 200
+
+
 @learners_bp.get("/<int:learner_id>")
 def get_learner(learner_id: int):
     learner = load_learner_with_relations(learner_id)
@@ -97,7 +114,11 @@ def get_learner(learner_id: int):
 
 
 @learners_bp.put("/<int:learner_id>/skills")
+@jwt_required()
 def update_skills(learner_id: int):
+    user_id = int(get_jwt_identity())
+    if not can_access_learner(user_id, learner_id):
+        return _error("FORBIDDEN", "Not authorized to modify this learner.", 403)
     learner = load_learner_with_relations(learner_id)
     if learner is None:
         return _error("NOT_FOUND", f"Learner {learner_id} not found.", 404)
@@ -154,7 +175,11 @@ def update_skills(learner_id: int):
 
 
 @learners_bp.put("/<int:learner_id>/target-role")
+@jwt_required()
 def update_target_role(learner_id: int):
+    user_id = int(get_jwt_identity())
+    if not can_access_learner(user_id, learner_id):
+        return _error("FORBIDDEN", "Not authorized to modify this learner.", 403)
     learner = load_learner_with_relations(learner_id)
     if learner is None:
         return _error("NOT_FOUND", f"Learner {learner_id} not found.", 404)
@@ -194,7 +219,11 @@ def get_recommendations(learner_id: int):
 
 
 @learners_bp.get("/<int:learner_id>/report")
+@jwt_required()
 def get_report(learner_id: int):
+    user_id = int(get_jwt_identity())
+    if not can_access_learner(user_id, learner_id):
+        return _error("FORBIDDEN", "Not authorized to view this report.", 403)
     learner = load_learner_with_relations(learner_id)
     if learner is None:
         return _error("NOT_FOUND", f"Learner {learner_id} not found.", 404)

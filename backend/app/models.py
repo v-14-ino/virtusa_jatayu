@@ -103,10 +103,41 @@ class KeywordSkillMap(db.Model):
     skill: Mapped["Skill"] = relationship()
 
 
+class User(db.Model):
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('learner', 'trainer', 'admin')",
+            name="ck_users_role",
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[str] = mapped_column(String(150), unique=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    full_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    role: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="learner", server_default="learner"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utc_now
+    )
+
+    learner: Mapped[Optional["Learner"]] = relationship(
+        back_populates="user", uselist=False
+    )
+
+
 class Learner(db.Model):
     __tablename__ = "learners"
 
     learner_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("users.user_id", ondelete="SET NULL"),
+        unique=True,
+        nullable=True,
+    )
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     email: Mapped[Optional[str]] = mapped_column(
         String(150), unique=True, nullable=True
@@ -119,6 +150,7 @@ class Learner(db.Model):
         DateTime(timezone=True), nullable=False, default=_utc_now
     )
 
+    user: Mapped[Optional["User"]] = relationship(back_populates="learner")
     target_role: Mapped[Optional["Role"]] = relationship(back_populates="learners")
     skills: Mapped[list["LearnerSkill"]] = relationship(
         back_populates="learner", cascade="all, delete-orphan"

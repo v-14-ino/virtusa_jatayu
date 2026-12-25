@@ -101,3 +101,38 @@ class ResolveRoleResponse(BaseModel):
     match_type: Literal["exact", "alias", "fuzzy", "inferred", "unknown"]
     confidence: float
     role: RoleSummaryResponse
+
+
+class RegisterRequest(BaseModel):
+    full_name: str = Field(min_length=1, max_length=100)
+    email: str = Field(min_length=3, max_length=150)
+    password: str = Field(min_length=6, max_length=128)
+    role: str = Field(default="learner")
+
+    @field_validator("full_name", "email", "role")
+    @classmethod
+    def strip_auth_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Field must not be blank.")
+        return cleaned
+
+    @field_validator("email")
+    @classmethod
+    def normalize_register_email(cls, value: str) -> str:
+        if "@" not in value:
+            raise ValueError("Email must contain '@'.")
+        return value.lower()
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=150)
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_login_email(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if "@" not in cleaned:
+            raise ValueError("Email must contain '@'.")
+        return cleaned

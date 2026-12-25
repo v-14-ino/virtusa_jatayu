@@ -1,6 +1,7 @@
 import axios from 'axios';
 import type {
   ApiErrorBody,
+  AuthResponse,
   CreateLearnerPayload,
   CreateLearnerResponse,
   Enrollment,
@@ -8,13 +9,18 @@ import type {
   HealthResponse,
   Learner,
   LearnerReport,
+  LoginPayload,
+  MeResponse,
   RecommendationResponse,
+  RegisterPayload,
   Role,
   RoleResolveResult,
   Skill,
   SkillAssignment,
   UpdateEnrollmentPayload,
 } from '../types';
+
+export const AUTH_TOKEN_KEY = 'smart_lms_token';
 
 const baseURL: string =
   import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000';
@@ -25,6 +31,14 @@ export const apiClient = axios.create({
     'Content-Type': 'application/json',
   },
   timeout: 15000,
+});
+
+apiClient.interceptors.request.use((config) => {
+  const token = window.localStorage.getItem(AUTH_TOKEN_KEY);
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
 });
 
 export function extractApiErrorMessage(err: unknown): string {
@@ -162,5 +176,30 @@ export async function fetchReport(learnerId: number): Promise<LearnerReport> {
   const { data } = await apiClient.get<LearnerReport>(
     `/api/learners/${learnerId}/report`
   );
+  return data;
+}
+
+export async function loginApi(payload: LoginPayload): Promise<AuthResponse> {
+  const { data } = await apiClient.post<AuthResponse>('/api/auth/login', payload);
+  return data;
+}
+
+export async function registerApi(
+  payload: RegisterPayload
+): Promise<AuthResponse> {
+  const { data } = await apiClient.post<AuthResponse>(
+    '/api/auth/register',
+    payload
+  );
+  return data;
+}
+
+export async function fetchMeApi(): Promise<MeResponse> {
+  const { data } = await apiClient.get<MeResponse>('/api/auth/me');
+  return data;
+}
+
+export async function fetchMyLearnerApi(): Promise<Learner> {
+  const { data } = await apiClient.get<Learner>('/api/learners/me');
   return data;
 }

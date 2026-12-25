@@ -173,3 +173,35 @@ export interface ApiErrorBody {
     message: string;
   };
 }
+
+export type UserRole = 'learner' | 'trainer' | 'admin';
+
+export interface AuthUser {
+  user_id: number;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  created_at: string | null;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: AuthUser;
+  learner_id: number | null;
+}
+
+export interface MeResponse {
+  user: AuthUser;
+  learner_id: number | null;
+}
+
+export interface LoginPayload {
+  email: string;
+  password: string;
+}
+
+export interface RegisterPayload {
+  full_name: string;
+  email: string;
+  password: string;
+}

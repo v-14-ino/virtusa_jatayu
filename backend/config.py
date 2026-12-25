@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 
 
 def _normalize_db_url(url: str) -> str:
@@ -15,3 +16,10 @@ class Config:
         )
     )
     SQLALCHEMY_TRACK_MODIFICATIONS: bool = False
+    JWT_SECRET_KEY: str = os.environ.get(
+        "JWT_SECRET_KEY",
+        "dev-only-change-me-smart-lms-jwt-secret-key-2026",
+    )
+    JWT_ACCESS_TOKEN_EXPIRES: timedelta = timedelta(
+        hours=int(os.environ.get("JWT_EXPIRES_HOURS", "24"))
+    )
