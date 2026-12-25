@@ -130,6 +130,69 @@ def main() -> None:
         )
         st.stop()
 
+    st.markdown(
+        """
+        <style>
+          .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f8fafc !important;
+            color: #0f172a !important;
+            color-scheme: light;
+          }
+          .stApp p, .stApp li, .stApp label, .stApp [data-testid="stCaptionContainer"],
+          .stApp [data-testid="stWidgetLabel"] p {
+            color: #334155 !important;
+          }
+          h1 {
+            font-size: 1.75rem !important;
+            font-weight: 700 !important;
+            letter-spacing: -0.02em;
+            color: #0f172a !important;
+            padding-bottom: 0.25rem;
+          }
+          h2, h3 {
+            color: #0f172a !important;
+            font-weight: 600 !important;
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 0.35rem;
+          }
+          div[data-testid="stMetric"] {
+            background-color: #ffffff !important;
+            border: 1px solid #e2e8f0 !important;
+            border-radius: 0.75rem;
+            padding: 1rem 1.15rem;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+          }
+          div[data-testid="stMetricLabel"], div[data-testid="stMetricLabel"] p {
+            color: #64748b !important;
+            font-size: 0.78rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+          }
+          div[data-testid="stMetricValue"], div[data-testid="stMetricValue"] div {
+            color: #0f172a !important;
+          }
+          div[data-testid="stMetricDelta"] {
+            color: #059669 !important;
+          }
+          div.stButton > button, div.stDownloadButton > button {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            border-radius: 0.5rem;
+            padding: 0.45rem 0.95rem;
+            font-weight: 600;
+            border: 1px solid #cbd5e1 !important;
+          }
+          div.stButton > button:hover, div.stDownloadButton > button:hover {
+            background-color: #f1f5f9 !important;
+            border-color: #94a3b8 !important;
+          }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
     header_left, header_actions = st.columns([4, 2])
     with header_left:
         st.title("Smart LMS — Trainer Analytics")
