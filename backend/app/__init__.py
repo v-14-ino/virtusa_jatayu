@@ -1,8 +1,10 @@
 from flask import Flask, jsonify
 from pydantic import ValidationError
+from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import HTTPException
 
 from app.extensions import cors, db
+from app.routes import register_blueprints
 from config import Config
 
 
@@ -16,6 +18,7 @@ def create_app(config_object: type[Config] = Config) -> Flask:
 
     db.init_app(app)
     cors.init_app(app, resources={r"/api/*": {"origins": "*"}})
+    register_blueprints(app)
 
     @app.get("/api/health")
     def health():
@@ -24,6 +27,11 @@ def create_app(config_object: type[Config] = Config) -> Flask:
     @app.errorhandler(ValidationError)
     def handle_validation_error(err: ValidationError):
         return _error_response("VALIDATION_ERROR", str(err.errors()), 400)
+
+    @app.errorhandler(IntegrityError)
+    def handle_integrity_error(_err: IntegrityError):
+        db.session.rollback()
+        return _error_response("CONFLICT", "Database constraint violation.", 409)
 
     @app.errorhandler(HTTPException)
     def handle_http_exception(err: HTTPException):

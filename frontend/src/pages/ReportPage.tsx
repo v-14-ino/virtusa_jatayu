@@ -87,14 +87,9 @@ export function ReportPage() {
         status: draft.status,
         assessment_score: parsedScore,
       });
-      const threshold = enrollment.pass_threshold ?? 60;
-      if (
-        draft.status === 'Completed' &&
-        parsedScore !== null &&
-        parsedScore >= threshold
-      ) {
+      if (draft.status === 'Completed' && parsedScore !== null && parsedScore >= 60) {
         setNotice(
-          `Completed "${enrollment.title ?? `Course #${enrollment.course_id}`}" with ${parsedScore}%. Skill "${enrollment.skill_name ?? ''}" is now verified as ${enrollment.level ?? 'completed'}!`
+          `Completed "${enrollment.title ?? `Course #${enrollment.course_id}`}" with ${parsedScore}%. Skill "${enrollment.skill_name ?? ''}" is now verified!`
         );
       } else {
         setNotice(
@@ -109,23 +104,26 @@ export function ReportPage() {
   const roleSkillIds = new Set<number>(
     (targetRole?.required_skills ?? []).map((s) => s.skill_id)
   );
+  const roleSkillNames = new Set<string>(
+    (targetRole?.required_skills ?? []).map((s) => s.skill_name.toLowerCase())
+  );
   const gapCourseIds = new Set<number>(
     (report?.recommendations.gap_recommendations ?? []).flatMap((g) =>
       g.courses.map((c) => c.course_id)
     )
   );
-  const gapOrCoreEnrollments = (report?.enrollments ?? []).filter(
+
+  const roleEnrollments = (report?.enrollments ?? []).filter(
     (e) =>
       gapCourseIds.has(e.course_id) ||
-      (e.course_type === 'core' &&
-        typeof e.skill_id === 'number' &&
-        roleSkillIds.has(e.skill_id))
+      (e.skill_name !== undefined &&
+        roleSkillNames.has(e.skill_name.toLowerCase()))
   );
-  const gapOrCoreIds = new Set<number>(
-    gapOrCoreEnrollments.map((e) => e.course_id)
+  const roleEnrollmentIds = new Set<number>(
+    roleEnrollments.map((e) => e.course_id)
   );
   const additionalEnrollments = (report?.enrollments ?? []).filter(
-    (e) => !gapOrCoreIds.has(e.course_id)
+    (e) => !roleEnrollmentIds.has(e.course_id)
   );
 
   const renderEnrollmentTable = (rows: Enrollment[], emptyText: string) => {
@@ -141,7 +139,7 @@ export function ReportPage() {
           <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-6 py-3 font-semibold">Course</th>
-              <th className="px-6 py-3 font-semibold">Skill / Level</th>
+              <th className="px-6 py-3 font-semibold">Skill</th>
               <th className="px-6 py-3 font-semibold">Status</th>
               <th className="px-6 py-3 font-semibold">Score (0–100)</th>
               <th className="px-6 py-3 font-semibold">Action</th>
@@ -150,7 +148,6 @@ export function ReportPage() {
           <tbody className="divide-y divide-slate-100">
             {rows.map((enrollment) => {
               const draft = getDraft(enrollment);
-              const threshold = enrollment.pass_threshold ?? 60;
               const numericScore =
                 draft.score.trim().length > 0 ? Number(draft.score) : NaN;
               const scoreInvalid =
@@ -168,19 +165,11 @@ export function ReportPage() {
                       {enrollment.title ?? `Course #${enrollment.course_id}`}
                     </p>
                     <p className="text-xs text-slate-500 tabular-nums">
-                      Pass threshold: {threshold}%
-                      {enrollment.course_type && ` · ${enrollment.course_type}`}
+                      Pass threshold: 60%
                     </p>
                   </td>
-                  <td className="px-6 py-3.5">
-                    <span className="text-sm text-slate-700">
-                      {enrollment.skill_name ?? '—'}
-                    </span>
-                    {enrollment.level && (
-                      <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
-                        {enrollment.level}
-                      </span>
-                    )}
+                  <td className="px-6 py-3.5 text-slate-700">
+                    {enrollment.skill_name ?? '—'}
                   </td>
                   <td className="px-6 py-3.5">
                     <select
@@ -322,8 +311,10 @@ export function ReportPage() {
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
-                  Target Role: {report.learner.target_role}
-                  {targetRole?.category ? ` · ${targetRole.category}` : ''}
+                  Target Role: {report.learner.target_role ?? 'Unassigned'}
+                  {targetRole?.category && !targetRole.is_custom
+                    ? ` · ${targetRole.category}`
+                    : ''}
                 </p>
                 <h2 className="mt-1 text-xl font-bold text-slate-900">
                   {report.learner.name}
@@ -358,7 +349,9 @@ export function ReportPage() {
                       name={skill.skill_name}
                       proficiency={skill.proficiency}
                       verified={skill.verified}
-                      variant={roleSkillIds.has(skill.skill_id) ? 'current' : 'neutral'}
+                      variant={
+                        roleSkillIds.has(skill.skill_id) ? 'current' : 'neutral'
+                      }
                     />
                   ))}
                 </div>
@@ -397,7 +390,7 @@ export function ReportPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
               <div>
                 <h3 className="text-base font-semibold text-slate-900">
-                  Gap &amp; Role Course Enrollments ({gapOrCoreEnrollments.length})
+                  Gap &amp; Role Course Enrollments ({roleEnrollments.length})
                 </h3>
                 <p className="text-xs text-slate-500">
                   Mark a course Completed with score &ge; 60% to verify the skill automatically.
@@ -411,7 +404,7 @@ export function ReportPage() {
               </Link>
             </div>
             {renderEnrollmentTable(
-              gapOrCoreEnrollments,
+              roleEnrollments,
               'No gap or role core course enrollments yet.'
             )}
           </section>

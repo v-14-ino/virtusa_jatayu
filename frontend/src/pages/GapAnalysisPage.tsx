@@ -7,7 +7,7 @@ export function GapAnalysisPage() {
   const { learner, targetRole, gaps, loading, error, clearError } = useLearner();
 
   const requiredSkills = targetRole?.required_skills ?? [];
-  const metCount = requiredSkills.length - gaps.length;
+  const metCount = Math.max(0, requiredSkills.length - gaps.length);
   const readinessPercent =
     requiredSkills.length > 0
       ? Math.round((metCount / requiredSkills.length) * 100)
@@ -146,9 +146,17 @@ export function GapAnalysisPage() {
               <h2 className="text-base font-semibold text-slate-900">
                 Role Requirement Matrix — {targetRole.role_name}
               </h2>
-              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-                {targetRole.category}
-              </span>
+              {targetRole.is_custom ? (
+                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                  Custom
+                </span>
+              ) : (
+                targetRole.category && (
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                    {targetRole.category}
+                  </span>
+                )
+              )}
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">

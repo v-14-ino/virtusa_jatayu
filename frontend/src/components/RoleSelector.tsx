@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type {
   Role,
   RoleMatchType,
@@ -8,13 +8,18 @@ import type {
 } from '../types';
 
 interface RoleSelectorProps {
-  roles: Role[];
+  initialRoles: Role[];
   skills: Skill[];
   currentRole: Role | null;
-  resolveRole: (roleText: string, dryRun?: boolean) => RoleResolveResult;
+  searchRoles: (query: string) => Promise<Role[]>;
+  resolveRole: (
+    roleText: string,
+    dryRun?: boolean,
+    manualSkillIds?: number[]
+  ) => Promise<RoleResolveResult>;
   onConfirmRole: (
     resolved: RoleResolveResult,
-    skillsOverride?: RoleRequiredSkill[]
+    manualSkillIds?: number[]
   ) => void;
   disabled?: boolean;
 }
@@ -28,14 +33,19 @@ const MATCH_BADGE_STYLES: Record<RoleMatchType, string> = {
 };
 
 export function RoleSelector({
-  roles,
+  initialRoles,
   skills,
   currentRole,
+  searchRoles,
   resolveRole,
   onConfirmRole,
   disabled = false,
 }: RoleSelectorProps) {
   const [query, setQuery] = useState(currentRole?.role_name ?? '');
+  const [results, setResults] = useState<Role[]>(initialRoles);
+  const [searching, setSearching] = useState(false);
+  const [resolving, setResolving] = useState(false);
+  const [resolveError, setResolveError] = useState<string | null>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [preview, setPreview] = useState<RoleResolveResult | null>(null);
   const [selectedSkills, setSelectedSkills] = useState<RoleRequiredSkill[]>([]);
@@ -43,26 +53,37 @@ export function RoleSelector({
 
   const trimmedQuery = query.trim();
 
-  const filteredRoles = useMemo(() => {
-    const q = trimmedQuery.toLowerCase();
-    if (!q) return roles.slice(0, 12);
-    return roles
-      .filter(
-        (r) =>
-          r.role_name.toLowerCase().includes(q) ||
-          r.category.toLowerCase().includes(q) ||
-          r.aliases.some((a) => a.toLowerCase().includes(q)) ||
-          r.required_skills.some((s) => s.skill_name.toLowerCase().includes(q))
-      )
-      .slice(0, 15);
-  }, [roles, trimmedQuery]);
+  useEffect(() => {
+    setResults(initialRoles);
+  }, [initialRoles]);
+
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    let active = true;
+    const handle = window.setTimeout(async () => {
+      setSearching(true);
+      try {
+        const fetched = await searchRoles(trimmedQuery);
+        if (active) setResults(fetched);
+      } catch {
+        if (active) setResults(initialRoles);
+      } finally {
+        if (active) setSearching(false);
+      }
+    }, 200);
+
+    return () => {
+      active = false;
+      window.clearTimeout(handle);
+    };
+  }, [trimmedQuery, dropdownOpen, searchRoles, initialRoles]);
 
   const hasExactMatch = useMemo(
     () =>
-      roles.some(
+      results.some(
         (r) => r.role_name.toLowerCase() === trimmedQuery.toLowerCase()
       ),
-    [roles, trimmedQuery]
+    [results, trimmedQuery]
   );
 
   const filteredCatalogSkills = useMemo(() => {
@@ -75,37 +96,48 @@ export function RoleSelector({
       .filter(
         (s) =>
           s.skill_name.toLowerCase().includes(q) ||
-          s.category.toLowerCase().includes(q)
+          (s.category ?? '').toLowerCase().includes(q)
       )
       .slice(0, 18);
   }, [skills, selectedSkills, skillFilter]);
 
   const handleSelectSeededRole = (role: Role) => {
     const resolved: RoleResolveResult = {
-      query: role.role_name,
-      normalized_query: role.role_name.toLowerCase(),
       match_type: 'exact',
       confidence: 1.0,
-      role_id: role.role_id,
-      role_name: role.role_name,
-      category: role.category,
-      is_custom: Boolean(role.is_custom),
-      required_skills: role.required_skills,
+      role: {
+        role_id: role.role_id,
+        role_name: role.role_name,
+        category: role.category,
+        is_custom: Boolean(role.is_custom),
+        required_skills: role.required_skills,
+      },
     };
     setQuery(role.role_name);
     setDropdownOpen(false);
     setPreview(null);
     setSelectedSkills([]);
+    setResolveError(null);
     onConfirmRole(resolved);
   };
 
-  const handleStartCustomResolve = () => {
+  const handleStartCustomResolve = async () => {
     if (!trimmedQuery) return;
-    const resolved = resolveRole(trimmedQuery, true);
     setDropdownOpen(false);
-    setPreview(resolved);
-    setSelectedSkills(resolved.required_skills);
-    setSkillFilter('');
+    setResolveError(null);
+    setResolving(true);
+    try {
+      const resolved = await resolveRole(trimmedQuery, true);
+      setPreview(resolved);
+      setSelectedSkills(resolved.role.required_skills);
+      setSkillFilter('');
+    } catch (err) {
+      setResolveError(
+        err instanceof Error ? err.message : 'Unable to resolve role.'
+      );
+    } finally {
+      setResolving(false);
+    }
   };
 
   const handleRemovePreviewSkill = (skillId: number) => {
@@ -125,16 +157,16 @@ export function RoleSelector({
 
   const handleConfirmPreview = () => {
     if (!preview || selectedSkills.length === 0) return;
-    const skillsChanged =
-      selectedSkills.length !== preview.required_skills.length ||
-      selectedSkills.some(
-        (s, idx) => s.skill_id !== preview.required_skills[idx]?.skill_id
-      );
+    const origIds = preview.role.required_skills.map((s) => s.skill_id);
+    const nextIds = selectedSkills.map((s) => s.skill_id);
+    const changed =
+      origIds.length !== nextIds.length ||
+      origIds.some((id, idx) => id !== nextIds[idx]);
     onConfirmRole(
       preview,
-      preview.role_id === null || skillsChanged ? selectedSkills : undefined
+      preview.role.role_id === null || changed ? nextIds : undefined
     );
-    setQuery(preview.role_name);
+    setQuery(preview.role.role_name);
     setPreview(null);
     setSelectedSkills([]);
   };
@@ -143,6 +175,7 @@ export function RoleSelector({
     setPreview(null);
     setSelectedSkills([]);
     setSkillFilter('');
+    setResolveError(null);
   };
 
   return (
@@ -152,7 +185,7 @@ export function RoleSelector({
           htmlFor="role-search-input"
           className="block text-xs font-medium text-slate-600"
         >
-          Target Role (search {roles.length} roles or enter a custom role)
+          Target Role (search catalog or enter a custom role)
         </label>
         <div className="relative mt-1 flex gap-2">
           <div className="relative flex-1">
@@ -160,13 +193,14 @@ export function RoleSelector({
               id="role-search-input"
               type="text"
               autoComplete="off"
-              disabled={disabled}
+              disabled={disabled || resolving}
               value={query}
               onFocus={() => setDropdownOpen(true)}
               onChange={(e) => {
                 setQuery(e.target.value);
                 setDropdownOpen(true);
                 setPreview(null);
+                setResolveError(null);
               }}
               placeholder="Search e.g. Data Analyst, SRE, or type Cloud Security Engineer"
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-50"
@@ -176,9 +210,11 @@ export function RoleSelector({
               <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
                 <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-slate-500">
                   <span>
-                    {trimmedQuery
-                      ? `Matching roles (${filteredRoles.length})`
-                      : `Popular roles (${roles.length} total)`}
+                    {searching
+                      ? 'Searching...'
+                      : trimmedQuery
+                        ? `Matching roles (${results.length})`
+                        : `Roles (${results.length})`}
                   </span>
                   <button
                     type="button"
@@ -192,7 +228,7 @@ export function RoleSelector({
                 {trimmedQuery.length >= 2 && !hasExactMatch && (
                   <button
                     type="button"
-                    onClick={handleStartCustomResolve}
+                    onClick={() => void handleStartCustomResolve()}
                     className="flex w-full items-center justify-between border-b border-amber-100 bg-amber-50/70 px-3 py-2.5 text-left text-sm text-amber-900 transition-colors hover:bg-amber-100"
                   >
                     <span>
@@ -207,12 +243,12 @@ export function RoleSelector({
                   </button>
                 )}
 
-                {filteredRoles.length === 0 ? (
+                {results.length === 0 ? (
                   <p className="px-3 py-4 text-center text-xs text-slate-500">
                     No seeded role matches &lsquo;{trimmedQuery}&rsquo;. Use the custom role option above.
                   </p>
                 ) : (
-                  filteredRoles.map((role) => (
+                  results.map((role) => (
                     <button
                       key={role.role_id}
                       type="button"
@@ -228,9 +264,11 @@ export function RoleSelector({
                             </span>
                           )}
                         </span>
-                        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                          {role.category}
-                        </span>
+                        {role.category && (
+                          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                            {role.category}
+                          </span>
+                        )}
                       </div>
                       <p className="mt-1 truncate text-xs text-slate-500">
                         {role.required_skills.map((s) => s.skill_name).join(' · ')}
@@ -245,22 +283,28 @@ export function RoleSelector({
           {trimmedQuery.length >= 2 && !hasExactMatch && (
             <button
               type="button"
-              disabled={disabled}
-              onClick={handleStartCustomResolve}
+              disabled={disabled || resolving}
+              onClick={() => void handleStartCustomResolve()}
               className="shrink-0 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 disabled:opacity-50"
             >
-              Resolve
+              {resolving ? 'Resolving...' : 'Resolve'}
             </button>
           )}
         </div>
       </div>
+
+      {resolveError && (
+        <p className="text-xs font-medium text-rose-700" role="alert">
+          {resolveError}
+        </p>
+      )}
 
       {preview && (
         <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-sm font-semibold text-slate-900">
-                {preview.role_name || trimmedQuery}
+                {preview.role.role_name || trimmedQuery}
               </p>
               <p className="text-xs text-slate-600">
                 Review derived required skills before confirming this role.
@@ -272,7 +316,7 @@ export function RoleSelector({
               >
                 {preview.match_type}
               </span>
-              <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-700 tabular-nums border border-slate-200">
+              <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-700 tabular-nums">
                 {Math.round(preview.confidence * 100)}% confidence
               </span>
             </div>

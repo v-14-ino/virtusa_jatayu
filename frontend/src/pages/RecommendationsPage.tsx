@@ -8,7 +8,7 @@ export function RecommendationsPage() {
     learner,
     targetRole,
     gaps,
-    recommendationsCapped,
+    recommendations,
     enrollments,
     loading,
     error,
@@ -29,9 +29,11 @@ export function RecommendationsPage() {
     }
   };
 
-  const { gap_recommendations, additional_courses } = recommendationsCapped;
-  const totalAdditional =
-    additional_courses.related.length + additional_courses.elective.length;
+  const { gap_recommendations, additional_courses } = recommendations;
+  const relatedCourses = additional_courses.filter(
+    (c) => c.relation === 'role_related'
+  );
+  const otherCourses = additional_courses.filter((c) => c.relation === 'other');
 
   return (
     <div className="space-y-8">
@@ -60,7 +62,7 @@ export function RecommendationsPage() {
           className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-800"
           role="status"
         >
-          Updating recommendations...
+          Loading recommendations...
         </div>
       )}
 
@@ -162,7 +164,7 @@ export function RecommendationsPage() {
 
                     {group.courses.length === 0 ? (
                       <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-500">
-                        No catalog courses are currently mapped to {group.skill_name}.
+                        No remaining uncompleted courses mapped to {group.skill_name}.
                       </div>
                     ) : (
                       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -198,7 +200,7 @@ export function RecommendationsPage() {
                 Additional courses
               </h2>
               <span className="text-xs font-medium text-slate-500 tabular-nums">
-                Showing {totalAdditional} of 10 max
+                Showing {additional_courses.length} of 10 max
               </span>
             </div>
 
@@ -206,20 +208,25 @@ export function RecommendationsPage() {
               <h3 className="text-sm font-semibold text-slate-700">
                 Related to {targetRole.role_name}
               </h3>
-              {additional_courses.related.length === 0 ? (
+              {relatedCourses.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-xs text-slate-500">
                   No additional role-related courses available right now.
                 </p>
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {additional_courses.related.map((course) => {
+                  {relatedCourses.map((course) => {
                     const existingEnrollment = enrollments.find(
                       (e) => e.course_id === course.course_id
                     );
                     return (
                       <CourseCard
                         key={course.course_id}
-                        course={course}
+                        course={{
+                          course_id: course.course_id,
+                          title: course.title,
+                          level: course.level,
+                          duration_hours: course.duration_hours,
+                        }}
                         skillName={course.skill_name}
                         relationBadge="related"
                         enrollment={existingEnrollment}
@@ -236,20 +243,25 @@ export function RecommendationsPage() {
               <h3 className="text-sm font-semibold text-slate-700">
                 Other / Elective courses
               </h3>
-              {additional_courses.elective.length === 0 ? (
+              {otherCourses.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-xs text-slate-500">
                   No elective courses shown under the cap.
                 </p>
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {additional_courses.elective.map((course) => {
+                  {otherCourses.map((course) => {
                     const existingEnrollment = enrollments.find(
                       (e) => e.course_id === course.course_id
                     );
                     return (
                       <CourseCard
                         key={course.course_id}
-                        course={course}
+                        course={{
+                          course_id: course.course_id,
+                          title: course.title,
+                          level: course.level,
+                          duration_hours: course.duration_hours,
+                        }}
                         skillName={course.skill_name}
                         relationBadge="elective"
                         enrollment={existingEnrollment}

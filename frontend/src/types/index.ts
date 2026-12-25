@@ -10,6 +10,8 @@ export type RoleMatchType = 'exact' | 'alias' | 'fuzzy' | 'inferred' | 'unknown'
 
 export type AdditionalCourseRelation = 'related' | 'elective';
 
+export type ApiAdditionalCourseRelation = 'role_related' | 'other';
+
 export interface HealthResponse {
   status: string;
 }
@@ -23,36 +25,27 @@ export interface RoleRequiredSkill {
 export interface Role {
   role_id: number;
   role_name: string;
-  category: string;
-  required_skills: RoleRequiredSkill[];
-  aliases: string[];
+  category: string | null;
   is_custom?: boolean;
+  required_skills: RoleRequiredSkill[];
 }
 
 export interface RoleResolveResult {
-  query: string;
-  normalized_query: string;
   match_type: RoleMatchType;
   confidence: number;
-  role_id: number | null;
-  role_name: string;
-  category: string;
-  is_custom: boolean;
-  required_skills: RoleRequiredSkill[];
-}
-
-export interface KeywordSkillRule {
-  keyword: string;
-  skills: {
-    skill_name: string;
-    required_proficiency?: Proficiency;
-  }[];
+  role: {
+    role_id: number | null;
+    role_name: string;
+    category: string | null;
+    is_custom: boolean;
+    required_skills: RoleRequiredSkill[];
+  };
 }
 
 export interface Skill {
   skill_id: number;
   skill_name: string;
-  category: string;
+  category: string | null;
 }
 
 export interface LearnerSkill {
@@ -65,22 +58,23 @@ export interface LearnerSkill {
 export interface CreateLearnerPayload {
   name: string;
   email: string;
-  target_role_id: number;
+  target_role_id?: number;
+  target_role_text?: string;
 }
 
 export interface CreateLearnerResponse {
   learner_id: number;
   name: string;
-  email: string;
-  target_role_id: number;
+  email: string | null;
+  target_role_id: number | null;
 }
 
 export interface Learner {
   learner_id: number;
   name: string;
-  email?: string;
-  target_role_id: number;
-  target_role: string;
+  email?: string | null;
+  target_role_id: number | null;
+  target_role: string | null;
   current_skills: LearnerSkill[];
 }
 
@@ -102,30 +96,16 @@ export interface SkillGap {
 
 export interface GapsResponse {
   learner_id: number;
-  target_role: string;
+  target_role: string | null;
   gaps: SkillGap[];
-}
-
-export interface Course {
-  course_id: number;
-  title: string;
-  skill_id: number;
-  skill_name: string;
-  level: Proficiency;
-  duration_hours: number;
-  pass_threshold: number;
-  course_type: CourseType;
 }
 
 export interface CourseRecommendation {
   course_id: number;
   title: string;
-  skill_id?: number;
-  skill_name?: string;
   level: Proficiency;
   duration_hours: number;
   pass_threshold?: number;
-  course_type?: CourseType;
   relation?: AdditionalCourseRelation;
 }
 
@@ -135,22 +115,21 @@ export interface SkillRecommendationGroup {
   courses: CourseRecommendation[];
 }
 
-export interface AdditionalCourse extends Course {
-  relation: AdditionalCourseRelation;
-}
-
-export interface AdditionalCourseGroups {
-  related: AdditionalCourse[];
-  elective: AdditionalCourse[];
+export interface AdditionalCourse {
+  course_id: number;
+  title: string;
+  skill_name: string;
+  level: Proficiency;
+  duration_hours: number;
+  course_type: CourseType;
+  relation: ApiAdditionalCourseRelation;
 }
 
 export interface RecommendationResponse {
+  learner_id: number;
+  target_role: string | null;
   gap_recommendations: SkillRecommendationGroup[];
-  additional_courses: AdditionalCourseGroups;
-}
-
-export interface EnrollPayload {
-  course_id: number;
+  additional_courses: AdditionalCourse[];
 }
 
 export interface Enrollment {
@@ -159,12 +138,7 @@ export interface Enrollment {
   status: EnrollmentStatus;
   assessment_score?: number | null;
   title?: string;
-  skill_id?: number;
   skill_name?: string;
-  level?: Proficiency;
-  duration_hours?: number;
-  pass_threshold?: number;
-  course_type?: CourseType;
 }
 
 export interface UpdateEnrollmentPayload {
@@ -172,11 +146,22 @@ export interface UpdateEnrollmentPayload {
   assessment_score: number | null;
 }
 
+export interface ReportLearner {
+  learner_id: number;
+  name: string;
+  email: string | null;
+  target_role_id: number | null;
+  target_role: string | null;
+}
+
 export interface LearnerReport {
-  learner: Learner;
+  learner: ReportLearner;
   current_skills: LearnerSkill[];
   gaps: SkillGap[];
-  recommendations: RecommendationResponse;
+  recommendations: {
+    gap_recommendations: SkillRecommendationGroup[];
+    additional_courses: AdditionalCourse[];
+  };
   enrollments: Enrollment[];
   progress_percent: number;
   generated_at: string;

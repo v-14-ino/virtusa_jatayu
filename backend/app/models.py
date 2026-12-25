@@ -114,6 +114,7 @@ class Learner(db.Model):
     target_role_id: Mapped[Optional[int]] = mapped_column(
         Integer, ForeignKey("roles.role_id", ondelete="SET NULL"), nullable=True
     )
+    initial_gap_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utc_now
     )

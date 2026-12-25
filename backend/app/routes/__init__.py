@@ -1,0 +1,11 @@
+from flask import Flask
+
+from app.routes.catalog import catalog_bp
+from app.routes.learners import learners_bp
+from app.routes.learning import learning_bp
+
+
+def register_blueprints(app: Flask) -> None:
+    app.register_blueprint(catalog_bp)
+    app.register_blueprint(learners_bp)
+    app.register_blueprint(learning_bp)
