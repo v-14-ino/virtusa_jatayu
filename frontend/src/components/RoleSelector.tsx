@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Check, Loader2, Plus, Search, Sparkles, X } from 'lucide-react';
 import type {
   Role,
   RoleMatchType,
@@ -181,14 +182,15 @@ export function RoleSelector({
   return (
     <div className="relative space-y-3">
       <div>
-        <label
-          htmlFor="role-search-input"
-          className="block text-xs font-medium text-slate-600"
-        >
+        <label htmlFor="role-search-input" className="lms-label">
           Target Role (search catalog or enter a custom role)
         </label>
-        <div className="relative mt-1 flex gap-2">
+        <div className="relative mt-1.5 flex flex-col gap-2 sm:flex-row">
           <div className="relative flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
             <input
               id="role-search-input"
               type="text"
@@ -202,14 +204,32 @@ export function RoleSelector({
                 setPreview(null);
                 setResolveError(null);
               }}
-              placeholder="Search e.g. Data Analyst, SRE, or type Cloud Security Engineer"
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-50"
+              placeholder="Search e.g. Data Analyst, SRE, or Cloud Security Engineer"
+              className="lms-input pl-9 pr-9"
             />
+            {query.length > 0 && !disabled && !resolving && (
+              <button
+                type="button"
+                aria-label="Clear role search"
+                onClick={() => {
+                  setQuery('');
+                  setPreview(null);
+                  setResolveError(null);
+                  setDropdownOpen(true);
+                }}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
 
             {dropdownOpen && !disabled && (
-              <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
-                <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-slate-500">
-                  <span>
+              <div className="absolute left-0 right-0 top-full z-20 mt-1.5 max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-card-hover animate-fade-in">
+                <div className="sticky top-0 flex items-center justify-between border-b border-slate-100 bg-slate-50/95 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 backdrop-blur">
+                  <span className="flex items-center gap-1.5">
+                    {searching && (
+                      <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                    )}
                     {searching
                       ? 'Searching...'
                       : trimmedQuery
@@ -219,9 +239,10 @@ export function RoleSelector({
                   <button
                     type="button"
                     onClick={() => setDropdownOpen(false)}
-                    className="text-slate-400 hover:text-slate-700"
+                    aria-label="Close role suggestions"
+                    className="rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
                   >
-                    Close
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </div>
 
@@ -229,52 +250,68 @@ export function RoleSelector({
                   <button
                     type="button"
                     onClick={() => void handleStartCustomResolve()}
-                    className="flex w-full items-center justify-between border-b border-amber-100 bg-amber-50/70 px-3 py-2.5 text-left text-sm text-amber-900 transition-colors hover:bg-amber-100"
+                    className="flex w-full items-center justify-between gap-2 border-b border-amber-100 bg-amber-50/80 px-3 py-2.5 text-left text-sm text-amber-900 transition-colors hover:bg-amber-100"
                   >
-                    <span>
-                      Use custom role:{' '}
-                      <span className="font-semibold">
-                        &lsquo;{trimmedQuery}&rsquo;
+                    <span className="flex items-center gap-2 truncate">
+                      <Sparkles className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                      <span className="truncate">
+                        Use custom role:{' '}
+                        <span className="font-semibold">
+                          &lsquo;{trimmedQuery}&rsquo;
+                        </span>
                       </span>
                     </span>
-                    <span className="rounded bg-amber-200/70 px-2 py-0.5 text-[11px] font-semibold">
+                    <span className="shrink-0 rounded-full bg-amber-200/80 px-2.5 py-0.5 text-[11px] font-semibold">
                       Resolve
                     </span>
                   </button>
                 )}
 
                 {results.length === 0 ? (
-                  <p className="px-3 py-4 text-center text-xs text-slate-500">
+                  <p className="px-3 py-5 text-center text-xs text-slate-500">
                     No seeded role matches &lsquo;{trimmedQuery}&rsquo;. Use the custom role option above.
                   </p>
                 ) : (
-                  results.map((role) => (
-                    <button
-                      key={role.role_id}
-                      type="button"
-                      onClick={() => handleSelectSeededRole(role)}
-                      className="flex w-full flex-col border-b border-slate-100 px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-indigo-50/60"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-slate-900">
-                          {role.role_name}
-                          {role.is_custom && (
-                            <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                              Custom
+                  results.map((role) => {
+                    const isSelected = currentRole?.role_id === role.role_id;
+                    return (
+                      <button
+                        key={role.role_id}
+                        type="button"
+                        onClick={() => handleSelectSeededRole(role)}
+                        className="flex w-full flex-col border-b border-slate-100 px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-indigo-50/60"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                            {isSelected && (
+                              <Check className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                            )}
+                            <span>{role.role_name}</span>
+                            {role.is_custom && (
+                              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                Custom
+                              </span>
+                            )}
+                          </span>
+                          {role.category && (
+                            <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                              {role.category}
                             </span>
                           )}
-                        </span>
-                        {role.category && (
-                          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                            {role.category}
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-1 truncate text-xs text-slate-500">
-                        {role.required_skills.map((s) => s.skill_name).join(' · ')}
-                      </p>
-                    </button>
-                  ))
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {role.required_skills.map((s) => (
+                            <span
+                              key={s.skill_id}
+                              className="rounded-md bg-slate-100/90 px-1.5 py-0.5 text-[11px] text-slate-600"
+                            >
+                              {s.skill_name}
+                            </span>
+                          ))}
+                        </div>
+                      </button>
+                    );
+                  })
                 )}
               </div>
             )}
@@ -285,9 +322,14 @@ export function RoleSelector({
               type="button"
               disabled={disabled || resolving}
               onClick={() => void handleStartCustomResolve()}
-              className="shrink-0 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 disabled:opacity-50"
+              className="lms-btn border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 shrink-0"
             >
-              {resolving ? 'Resolving...' : 'Resolve'}
+              {resolving ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>{resolving ? 'Resolving...' : 'Resolve'}</span>
             </button>
           )}
         </div>
@@ -300,8 +342,8 @@ export function RoleSelector({
       )}
 
       {preview && (
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/60 to-white p-4 shadow-sm animate-slide-up">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <p className="text-sm font-semibold text-slate-900">
                 {preview.role.role_name || trimmedQuery}
@@ -310,20 +352,20 @@ export function RoleSelector({
                 Review derived required skills before confirming this role.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold uppercase ${MATCH_BADGE_STYLES[preview.match_type]}`}
+                className={`lms-badge uppercase ${MATCH_BADGE_STYLES[preview.match_type]}`}
               >
                 {preview.match_type}
               </span>
-              <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-700 tabular-nums">
+              <span className="lms-badge border-slate-200 bg-white text-slate-700 tabular-nums">
                 {Math.round(preview.confidence * 100)}% confidence
               </span>
             </div>
           </div>
 
           <div className="mt-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               Required Skills ({selectedSkills.length})
             </p>
             {selectedSkills.length === 0 ? (
@@ -335,7 +377,7 @@ export function RoleSelector({
                 {selectedSkills.map((skill) => (
                   <span
                     key={skill.skill_id}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-white px-3 py-1 text-xs font-medium text-indigo-900"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-white px-3 py-1 text-xs font-medium text-indigo-900 shadow-sm"
                   >
                     <span>{skill.skill_name}</span>
                     <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
@@ -345,9 +387,9 @@ export function RoleSelector({
                       type="button"
                       aria-label={`Remove ${skill.skill_name}`}
                       onClick={() => handleRemovePreviewSkill(skill.skill_id)}
-                      className="ml-0.5 text-slate-400 hover:text-rose-600"
+                      className="ml-0.5 rounded-full p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                     >
-                      &times;
+                      <X className="h-3 w-3" aria-hidden="true" />
                     </button>
                   </span>
                 ))}
@@ -356,26 +398,33 @@ export function RoleSelector({
           </div>
 
           {preview.match_type === 'unknown' && (
-            <div className="mt-4 rounded-lg border border-slate-200 bg-white p-3">
+            <div className="mt-4 rounded-xl border border-slate-200 bg-white p-3.5">
               <p className="text-xs font-semibold text-slate-700">
                 Role not recognized — manually add skills from catalog:
               </p>
-              <input
-                type="text"
-                value={skillFilter}
-                onChange={(e) => setSkillFilter(e.target.value)}
-                placeholder="Filter skills..."
-                className="mt-2 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              />
-              <div className="mt-2 flex max-h-36 flex-wrap gap-1.5 overflow-y-auto">
+              <div className="relative mt-2">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={skillFilter}
+                  onChange={(e) => setSkillFilter(e.target.value)}
+                  placeholder="Filter skills..."
+                  className="lms-input py-1.5 pl-8 text-xs"
+                />
+              </div>
+              <div className="mt-2.5 flex max-h-36 flex-wrap gap-1.5 overflow-y-auto">
                 {filteredCatalogSkills.map((skill) => (
                   <button
                     key={skill.skill_id}
                     type="button"
                     onClick={() => handleAddManualSkill(skill)}
-                    className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800"
+                    className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800"
                   >
-                    + {skill.skill_name}
+                    <Plus className="h-3 w-3" aria-hidden="true" />
+                    <span>{skill.skill_name}</span>
                   </button>
                 ))}
               </div>
@@ -387,14 +436,15 @@ export function RoleSelector({
               type="button"
               disabled={disabled || selectedSkills.length === 0}
               onClick={handleConfirmPreview}
-              className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="lms-btn-primary py-1.5 text-xs"
             >
-              Confirm role
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Confirm role</span>
             </button>
             <button
               type="button"
               onClick={handleCancelPreview}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="lms-btn-secondary py-1.5 text-xs"
             >
               Cancel
             </button>
