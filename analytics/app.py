@@ -2,10 +2,13 @@ import os
 from datetime import datetime, timezone
 
 import pandas as pd
+import requests
 import streamlit as st
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
+
+API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:5000").rstrip("/")
 
 REQUIRED_TABLES = {
     "learners",
@@ -34,11 +37,77 @@ def run_query(engine: Engine, sql: str) -> pd.DataFrame:
         return pd.read_sql(text(sql), conn)
 
 
+def render_login_gate() -> None:
+    _, center, _ = st.columns([1, 2, 1])
+    with center:
+        with st.container(border=True):
+            st.title("Smart LMS — Trainer Analytics")
+            st.caption("Sign in with a Trainer or Admin account")
+            with st.form("analytics_login_form", clear_on_submit=False):
+                email = st.text_input("Email", placeholder="trainer@smartlms.local")
+                password = st.text_input("Password", type="password")
+                submitted = st.form_submit_button("Sign In", use_container_width=True)
+
+            if submitted:
+                cleaned_email = email.strip()
+                if not cleaned_email or not password:
+                    st.error("Please enter both email and password.")
+                else:
+                    try:
+                        resp = requests.post(
+                            f"{API_BASE_URL}/api/auth/login",
+                            json={"email": cleaned_email, "password": password},
+                            timeout=10,
+                        )
+                    except requests.RequestException:
+                        st.error(f"Cannot reach backend API at {API_BASE_URL}")
+                    else:
+                        if resp.status_code == 200:
+                            try:
+                                payload = resp.json()
+                            except ValueError:
+                                payload = {}
+                            user = payload.get("user") if isinstance(payload, dict) else None
+                            token = payload.get("token") if isinstance(payload, dict) else None
+                            role = user.get("role") if isinstance(user, dict) else None
+                            if role in ("trainer", "admin") and token:
+                                st.session_state["auth_token"] = token
+                                st.session_state["auth_user"] = user
+                                st.rerun()
+                            elif role == "learner":
+                                st.error(
+                                    "Analytics dashboard is restricted to Trainer and Admin roles."
+                                )
+                            else:
+                                st.error("Invalid credentials")
+                        else:
+                            message = "Invalid credentials"
+                            try:
+                                body = resp.json()
+                            except ValueError:
+                                body = None
+                            if isinstance(body, dict):
+                                err = body.get("error")
+                                if isinstance(err, dict) and err.get("message"):
+                                    message = str(err["message"])
+                            st.error(message)
+
+
 def main() -> None:
     st.set_page_config(
         page_title="Smart LMS - Trainer Analytics",
         layout="wide",
     )
+
+    if "auth_token" not in st.session_state:
+        st.session_state["auth_token"] = None
+    if "auth_user" not in st.session_state:
+        st.session_state["auth_user"] = None
+
+    auth_user = st.session_state.get("auth_user")
+    if not auth_user:
+        render_login_gate()
+        st.stop()
 
     raw_url = os.environ.get(
         "DATABASE_URL",
@@ -61,15 +130,24 @@ def main() -> None:
         )
         st.stop()
 
-    header_left, header_right = st.columns([4, 1])
+    header_left, header_actions = st.columns([4, 2])
     with header_left:
         st.title("Smart LMS — Trainer Analytics")
         refreshed_at = datetime.now(timezone.utc).isoformat()
-        st.caption(f"Refreshed at {refreshed_at}")
-    with header_right:
+        full_name = str(auth_user.get("full_name", "User"))
+        role = str(auth_user.get("role", ""))
+        st.caption(f"Signed in as {full_name} ({role}) · Refreshed at {refreshed_at}")
+    with header_actions:
         st.write("")
-        if st.button("Refresh", use_container_width=True):
-            st.rerun()
+        btn_refresh, btn_logout = st.columns(2)
+        with btn_refresh:
+            if st.button("Refresh", use_container_width=True):
+                st.rerun()
+        with btn_logout:
+            if st.button("Logout", use_container_width=True):
+                st.session_state["auth_token"] = None
+                st.session_state["auth_user"] = None
+                st.rerun()
 
     try:
         kpi_df = run_query(
