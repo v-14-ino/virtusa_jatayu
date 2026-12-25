@@ -11,6 +11,7 @@ import { RecommendationsPage } from './pages/RecommendationsPage';
 import { RoadmapPage } from './pages/RoadmapPage';
 import { ReportPage } from './pages/ReportPage';
 import { TrainerWorkspacePage } from './pages/TrainerWorkspacePage';
+import { AdminWorkspacePage } from './pages/AdminWorkspacePage';
 import type { UserRole } from './types';
 
 function PortalLayout({
@@ -46,6 +47,14 @@ export function App() {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route
+              path="/admin"
+              element={
+                <PortalLayout allowedRoles={['admin']}>
+                  <AdminWorkspacePage />
+                </PortalLayout>
+              }
+            />
+            <Route
               path="/trainer"
               element={
                 <PortalLayout allowedRoles={['trainer']}>
@@ -56,7 +65,7 @@ export function App() {
             <Route
               path="/"
               element={
-                <PortalLayout>
+                <PortalLayout allowedRoles={['learner']}>
                   <ProfilePage />
                 </PortalLayout>
               }
@@ -64,7 +73,7 @@ export function App() {
             <Route
               path="/gaps"
               element={
-                <PortalLayout>
+                <PortalLayout allowedRoles={['learner']}>
                   <GapAnalysisPage />
                 </PortalLayout>
               }
@@ -72,7 +81,7 @@ export function App() {
             <Route
               path="/recommendations"
               element={
-                <PortalLayout>
+                <PortalLayout allowedRoles={['learner']}>
                   <RecommendationsPage />
                 </PortalLayout>
               }
@@ -80,7 +89,7 @@ export function App() {
             <Route
               path="/roadmap"
               element={
-                <PortalLayout>
+                <PortalLayout allowedRoles={['learner']}>
                   <RoadmapPage />
                 </PortalLayout>
               }
@@ -88,7 +97,7 @@ export function App() {
             <Route
               path="/report"
               element={
-                <PortalLayout>
+                <PortalLayout allowedRoles={['learner']}>
                   <ReportPage />
                 </PortalLayout>
               }

@@ -1,9 +1,19 @@
 import axios from 'axios';
 import type {
+  AdminAuditLog,
+  AdminCourse,
+  AdminLearner,
+  AdminLearnerCreatePayload,
+  AdminLearnerUpdatePayload,
+  AdminOverview,
+  AdminTrainer,
+  AdminTrainerCreatePayload,
+  AdminTrainerUpdatePayload,
   ApiErrorBody,
   AssignableCourse,
   AssignmentResult,
   AuthResponse,
+  CourseApprovalPayload,
   CourseWritePayload,
   CreateLearnerPayload,
   CreateLearnerResponse,
@@ -287,4 +297,103 @@ export async function assignCourseApi(
     }
   );
   return { ...res.data, created: res.status === 201 };
+}
+
+export async function getAdminOverviewApi(): Promise<AdminOverview> {
+  const { data } = await apiClient.get<AdminOverview>('/api/admin/overview');
+  return data;
+}
+
+export async function getAdminTrainersApi(): Promise<AdminTrainer[]> {
+  const { data } = await apiClient.get<AdminTrainer[]>('/api/admin/trainers');
+  return data;
+}
+
+export async function createAdminTrainerApi(
+  payload: AdminTrainerCreatePayload
+): Promise<AdminTrainer> {
+  const { data } = await apiClient.post<AdminTrainer>(
+    '/api/admin/trainers',
+    payload
+  );
+  return data;
+}
+
+export async function updateAdminTrainerApi(
+  userId: number,
+  payload: AdminTrainerUpdatePayload
+): Promise<AdminTrainer> {
+  const { data } = await apiClient.put<AdminTrainer>(
+    `/api/admin/trainers/${userId}`,
+    payload
+  );
+  return data;
+}
+
+export async function getAdminLearnersApi(): Promise<AdminLearner[]> {
+  const { data } = await apiClient.get<AdminLearner[]>('/api/admin/learners');
+  return data;
+}
+
+export async function createAdminLearnerApi(
+  payload: AdminLearnerCreatePayload
+): Promise<AdminLearner> {
+  const { data } = await apiClient.post<AdminLearner>(
+    '/api/admin/learners',
+    payload
+  );
+  return data;
+}
+
+export async function updateAdminLearnerApi(
+  learnerId: number,
+  payload: AdminLearnerUpdatePayload
+): Promise<AdminLearner> {
+  const { data } = await apiClient.put<AdminLearner>(
+    `/api/admin/learners/${learnerId}`,
+    payload
+  );
+  return data;
+}
+
+export async function getAdminCoursesApi(params?: {
+  status?: string;
+  visible?: string;
+}): Promise<AdminCourse[]> {
+  const query: Record<string, string> = {};
+  if (params?.status) query.status = params.status;
+  if (params?.visible) query.visible = params.visible;
+  const { data } = await apiClient.get<AdminCourse[]>('/api/admin/courses', {
+    params: query,
+  });
+  return data;
+}
+
+export async function setCourseApprovalApi(
+  courseId: number,
+  payload: CourseApprovalPayload
+): Promise<AdminCourse> {
+  const { data } = await apiClient.put<AdminCourse>(
+    `/api/admin/courses/${courseId}/approval`,
+    payload
+  );
+  return data;
+}
+
+export async function setCourseVisibilityApi(
+  courseId: number,
+  isVisible: boolean
+): Promise<AdminCourse> {
+  const { data } = await apiClient.put<AdminCourse>(
+    `/api/admin/courses/${courseId}/visibility`,
+    { is_visible: isVisible }
+  );
+  return data;
+}
+
+export async function getAdminAuditApi(limit = 100): Promise<AdminAuditLog[]> {
+  const { data } = await apiClient.get<AdminAuditLog[]>('/api/admin/audit', {
+    params: { limit },
+  });
+  return data;
 }

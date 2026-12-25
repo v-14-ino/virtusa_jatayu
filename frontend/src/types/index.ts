@@ -292,3 +292,108 @@ export interface AssignmentResult {
   assigned_at?: string | null;
   created?: boolean;
 }
+
+export interface AdminAuditLog {
+  id: number;
+  actor_user_id: number | null;
+  actor_email: string | null;
+  actor_name: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: number | null;
+  details: string | null;
+  created_at: string | null;
+}
+
+export interface AdminOverview {
+  users_total: number;
+  trainers_active: number;
+  trainers_inactive: number;
+  learners_active: number;
+  learners_inactive: number;
+  courses_pending: number;
+  courses_approved: number;
+  courses_rejected: number;
+  courses_visible: number;
+  enrollments_total: number;
+  recent_audit: AdminAuditLog[];
+}
+
+export interface AdminTrainer {
+  user_id: number;
+  full_name: string;
+  email: string;
+  role?: UserRole;
+  is_active: boolean;
+  created_at: string | null;
+  qualifications: TrainerQualification[];
+}
+
+export interface AdminLearner {
+  learner_id: number;
+  name: string;
+  email: string | null;
+  user_id: number | null;
+  target_role_id: number | null;
+  target_role: string | null;
+  is_active: boolean;
+  created_at: string | null;
+}
+
+export interface AdminCourse {
+  course_id: number;
+  title: string;
+  skill_id: number;
+  skill_name: string | null;
+  level: Proficiency;
+  duration_hours: number;
+  course_type: CourseType;
+  pass_threshold?: number;
+  description: string | null;
+  approval_status: ApprovalStatus;
+  is_visible: boolean;
+  review_note: string | null;
+  created_by_user_id?: number | null;
+  creator_name: string | null;
+  creator_email: string | null;
+  created_at: string | null;
+}
+
+export interface AdminQualificationInput {
+  skill_id: number;
+  proficiency: Proficiency;
+  years_experience: number;
+}
+
+export interface AdminTrainerCreatePayload {
+  full_name: string;
+  email: string;
+  password: string;
+  qualifications: AdminQualificationInput[];
+}
+
+export interface AdminTrainerUpdatePayload {
+  full_name?: string;
+  email?: string;
+  is_active?: boolean;
+  qualifications?: AdminQualificationInput[];
+}
+
+export interface AdminLearnerCreatePayload {
+  full_name: string;
+  email: string;
+  password: string;
+  target_role_id?: number | null;
+}
+
+export interface AdminLearnerUpdatePayload {
+  name?: string;
+  email?: string;
+  target_role_id?: number | null;
+  is_active?: boolean;
+}
+
+export interface CourseApprovalPayload {
+  decision: 'approve' | 'reject';
+  note?: string;
+}

@@ -5,6 +5,7 @@ import type { UserRole } from '../types';
 
 function roleHome(role: UserRole): string {
   if (role === 'trainer') return '/trainer';
+  if (role === 'admin') return '/admin';
   return '/';
 }
 

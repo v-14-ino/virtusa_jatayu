@@ -82,37 +82,39 @@ export function Navbar() {
                 </span>
               </a>
             </>
-          ) : (
+          ) : user?.role === 'admin' ? (
             <>
-              {LEARNER_NAV_ITEMS.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.to === '/'}
-                  className={navLinkClass}
-                >
-                  <span>{item.label}</span>
-                  {item.to === '/gaps' && gaps.length > 0 && (
-                    <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-100 px-1.5 text-[11px] font-semibold text-rose-700 tabular-nums">
-                      {gaps.length}
-                    </span>
-                  )}
-                </NavLink>
-              ))}
-              {user?.role === 'admin' && (
-                <a
-                  href={ANALYTICS_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
-                >
-                  <span>Analytics</span>
-                  <span aria-hidden="true" className="text-xs">
-                    &#8599;
-                  </span>
-                </a>
-              )}
+              <NavLink to="/admin" className={navLinkClass}>
+                <span>Admin Workspace</span>
+              </NavLink>
+              <a
+                href={ANALYTICS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+              >
+                <span>Analytics</span>
+                <span aria-hidden="true" className="text-xs">
+                  &#8599;
+                </span>
+              </a>
             </>
+          ) : (
+            LEARNER_NAV_ITEMS.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === '/'}
+                className={navLinkClass}
+              >
+                <span>{item.label}</span>
+                {item.to === '/gaps' && gaps.length > 0 && (
+                  <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-100 px-1.5 text-[11px] font-semibold text-rose-700 tabular-nums">
+                    {gaps.length}
+                  </span>
+                )}
+              </NavLink>
+            ))
           )}
         </nav>
 

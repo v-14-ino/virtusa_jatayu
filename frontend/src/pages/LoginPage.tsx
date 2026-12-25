@@ -14,9 +14,13 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (user) {
-    return (
-      <Navigate to={user.role === 'trainer' ? '/trainer' : '/'} replace />
-    );
+    const dest =
+      user.role === 'admin'
+        ? '/admin'
+        : user.role === 'trainer'
+          ? '/trainer'
+          : '/';
+    return <Navigate to={dest} replace />;
   }
 
   const switchTab = (next: AuthTab) => {
