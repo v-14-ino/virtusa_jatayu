@@ -211,3 +211,11 @@ export async function getRoadmapApi(learnerId: number): Promise<RoadmapResponse>
   );
   return data;
 }
+
+export async function downloadReportPdfApi(learnerId: number): Promise<Blob> {
+  const res = await apiClient.get<Blob>(
+    `/api/learners/${learnerId}/report/pdf`,
+    { responseType: 'blob' }
+  );
+  return res.data;
+}

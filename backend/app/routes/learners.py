@@ -1,6 +1,8 @@
 from typing import Any
 
-from flask import Blueprint, jsonify, request
+from io import BytesIO
+
+from flask import Blueprint, jsonify, request, send_file
 from flask_jwt_extended import get_jwt_identity, jwt_required
 from sqlalchemy import select
 
@@ -9,6 +11,7 @@ from app.models import Learner, LearnerSkill, Role, Skill
 from app.schemas import LearnerCreate, SkillsUpdate, TargetRoleUpdate
 from app.services.auth_service import can_access_learner, get_learner_id_for_user
 from app.services.gap_analyzer import get_gaps_response, load_learner_with_relations
+from app.services.pdf_report import PdfReportError, build_report_pdf
 from app.services.recommender import build_recommendations
 from app.services.report import build_report
 from app.services.role_resolver import resolve_role
@@ -228,3 +231,23 @@ def get_report(learner_id: int):
     if learner is None:
         return _error("NOT_FOUND", f"Learner {learner_id} not found.", 404)
     return jsonify(build_report(learner)), 200
+
+
+@learners_bp.get("/<int:learner_id>/report/pdf")
+@jwt_required()
+def get_report_pdf(learner_id: int):
+    user_id = int(get_jwt_identity())
+    if not can_access_learner(user_id, learner_id):
+        return _error("FORBIDDEN", "Not authorized to download this report.", 403)
+    try:
+        pdf_bytes = build_report_pdf(learner_id)
+    except PdfReportError as exc:
+        code = "BAD_REQUEST" if exc.status == 400 else "NOT_FOUND"
+        return _error(code, exc.message, exc.status)
+
+    return send_file(
+        BytesIO(pdf_bytes),
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name=f"smartlms_report_{learner_id}.pdf",
+    )

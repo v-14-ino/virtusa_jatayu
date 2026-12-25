@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getRoadmapApi } from '../api/client';
+import {
+  downloadReportPdfApi,
+  extractApiErrorMessage,
+  getRoadmapApi,
+} from '../api/client';
 import { useLearner } from '../context/LearnerContext';
 import { ProgressBar } from '../components/ProgressBar';
 import { SkillTag } from '../components/SkillTag';
@@ -31,6 +35,34 @@ export function ReportPage() {
   const [drafts, setDrafts] = useState<Record<number, DraftRow>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [roadmapPreview, setRoadmapPreview] = useState<RoadmapStep[]>([]);
+  const [downloadingPdf, setDownloadingPdf] = useState<boolean>(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+
+  const hasTargetRole =
+    report !== null &&
+    report.learner.target_role_id !== null &&
+    Boolean(report.learner.target_role);
+
+  const handleDownloadPdf = async () => {
+    if (!report || !hasTargetRole) return;
+    setPdfError(null);
+    setDownloadingPdf(true);
+    try {
+      const blob = await downloadReportPdfApi(report.learner.learner_id);
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `smartlms_report_${report.learner.learner_id}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setPdfError(extractApiErrorMessage(err));
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   useEffect(() => {
     const learnerId = report?.learner.learner_id;
@@ -271,15 +303,52 @@ export function ReportPage() {
             Track role skills, remaining gaps, gap course assessments, additional enrollments, and readiness.
           </p>
         </div>
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => void refreshReport()}
-          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-50"
-        >
-          Refresh Report
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={!hasTargetRole || downloadingPdf}
+            title={
+              !hasTargetRole
+                ? 'Select a target role first'
+                : 'Download formatted PDF report'
+            }
+            onClick={() => void handleDownloadPdf()}
+            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <span>{downloadingPdf ? 'Generating PDF...' : 'Download PDF Report'}</span>
+          </button>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void refreshReport()}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-50"
+          >
+            Refresh Report
+          </button>
+        </div>
       </div>
+
+      {!hasTargetRole && report && (
+        <p className="-mt-4 text-right text-xs text-slate-500">
+          Select a target role first to enable PDF download.
+        </p>
+      )}
+
+      {pdfError && (
+        <div
+          className="flex items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+          role="alert"
+        >
+          <span>Failed to download PDF report: {pdfError}</span>
+          <button
+            type="button"
+            onClick={() => setPdfError(null)}
+            className="text-xs font-semibold text-rose-700 underline hover:text-rose-900"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {loading && (
         <div
