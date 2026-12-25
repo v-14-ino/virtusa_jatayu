@@ -1,8 +1,19 @@
 import { Navigate } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { useAuth } from '../context/AuthContext';
+import type { UserRole } from '../types';
 
-export function ProtectedRoute({ children }: { children: ReactNode }) {
+function roleHome(role: UserRole): string {
+  if (role === 'trainer') return '/trainer';
+  return '/';
+}
+
+interface ProtectedRouteProps {
+  children: ReactNode;
+  allowedRoles?: UserRole[];
+}
+
+export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
   const { user, authLoading } = useAuth();
 
   if (authLoading) {
@@ -17,6 +28,10 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    return <Navigate to={roleHome(user.role)} replace />;
   }
 
   return <>{children}</>;

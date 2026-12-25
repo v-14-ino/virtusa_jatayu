@@ -227,3 +227,68 @@ export interface RoadmapResponse {
   steps: RoadmapStep[];
   skipped_completed_skills: string[];
 }
+
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
+
+export interface TrainerQualification {
+  skill_id: number;
+  skill_name: string;
+  proficiency: Proficiency;
+  years_experience: number;
+}
+
+export interface TrainerCourse {
+  course_id: number;
+  title: string;
+  skill_id: number;
+  skill_name: string | null;
+  level: Proficiency;
+  duration_hours: number;
+  course_type: CourseType;
+  approval_status: ApprovalStatus;
+  is_visible: boolean;
+  review_note: string | null;
+  description: string | null;
+  pass_threshold?: number;
+  created_at: string | null;
+}
+
+export interface AssignableCourse {
+  course_id: number;
+  title: string;
+  skill_id: number;
+  skill_name: string;
+  level: Proficiency;
+  duration_hours: number;
+  course_type: CourseType;
+}
+
+export interface TrainerLearner {
+  learner_id: number;
+  name: string;
+  email: string | null;
+  target_role: string | null;
+  is_active: boolean;
+  gaps_count: number;
+  progress_pct: number;
+}
+
+export interface CourseWritePayload {
+  title: string;
+  skill_id: number;
+  level: Proficiency;
+  duration_hours: number;
+  course_type: CourseType;
+  description?: string;
+  pass_threshold?: number;
+}
+
+export interface AssignmentResult {
+  enrollment_id?: number;
+  learner_id?: number;
+  course_id: number;
+  status: EnrollmentStatus;
+  assigned_by_user_id?: number | null;
+  assigned_at?: string | null;
+  created?: boolean;
+}

@@ -10,10 +10,18 @@ import { GapAnalysisPage } from './pages/GapAnalysisPage';
 import { RecommendationsPage } from './pages/RecommendationsPage';
 import { RoadmapPage } from './pages/RoadmapPage';
 import { ReportPage } from './pages/ReportPage';
+import { TrainerWorkspacePage } from './pages/TrainerWorkspacePage';
+import type { UserRole } from './types';
 
-function PortalLayout({ children }: { children: ReactNode }) {
+function PortalLayout({
+  children,
+  allowedRoles,
+}: {
+  children: ReactNode;
+  allowedRoles?: UserRole[];
+}) {
   return (
-    <ProtectedRoute>
+    <ProtectedRoute allowedRoles={allowedRoles}>
       <div className="flex min-h-screen flex-col bg-slate-50">
         <Navbar />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
@@ -37,6 +45,14 @@ export function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route
+              path="/trainer"
+              element={
+                <PortalLayout allowedRoles={['trainer']}>
+                  <TrainerWorkspacePage />
+                </PortalLayout>
+              }
+            />
             <Route
               path="/"
               element={

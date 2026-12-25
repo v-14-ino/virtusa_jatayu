@@ -1,11 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 type AuthTab = 'login' | 'register';
 
 export function LoginPage() {
-  const navigate = useNavigate();
   const { user, authError, clearAuthError, login, register } = useAuth();
 
   const [tab, setTab] = useState<AuthTab>('login');
@@ -15,7 +14,9 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (user) {
-    return <Navigate to="/" replace />;
+    return (
+      <Navigate to={user.role === 'trainer' ? '/trainer' : '/'} replace />
+    );
   }
 
   const switchTab = (next: AuthTab) => {
@@ -33,7 +34,6 @@ export function LoginPage() {
       } else {
         await register({ full_name: fullName, email, password });
       }
-      navigate('/', { replace: true });
     } catch {
       return;
     } finally {

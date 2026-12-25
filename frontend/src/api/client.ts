@@ -1,7 +1,10 @@
 import axios from 'axios';
 import type {
   ApiErrorBody,
+  AssignableCourse,
+  AssignmentResult,
   AuthResponse,
+  CourseWritePayload,
   CreateLearnerPayload,
   CreateLearnerResponse,
   Enrollment,
@@ -18,6 +21,9 @@ import type {
   RoleResolveResult,
   Skill,
   SkillAssignment,
+  TrainerCourse,
+  TrainerLearner,
+  TrainerQualification,
   UpdateEnrollmentPayload,
 } from '../types';
 
@@ -218,4 +224,67 @@ export async function downloadReportPdfApi(learnerId: number): Promise<Blob> {
     { responseType: 'blob' }
   );
   return res.data;
+}
+
+export async function getTrainerQualificationsApi(): Promise<
+  TrainerQualification[]
+> {
+  const { data } = await apiClient.get<TrainerQualification[]>(
+    '/api/trainer/qualifications'
+  );
+  return data;
+}
+
+export async function getTrainerCoursesApi(): Promise<TrainerCourse[]> {
+  const { data } = await apiClient.get<TrainerCourse[]>('/api/trainer/courses');
+  return data;
+}
+
+export async function createTrainerCourseApi(
+  payload: CourseWritePayload
+): Promise<TrainerCourse> {
+  const { data } = await apiClient.post<TrainerCourse>(
+    '/api/trainer/courses',
+    payload
+  );
+  return data;
+}
+
+export async function updateTrainerCourseApi(
+  courseId: number,
+  payload: CourseWritePayload
+): Promise<TrainerCourse> {
+  const { data } = await apiClient.put<TrainerCourse>(
+    `/api/trainer/courses/${courseId}`,
+    payload
+  );
+  return data;
+}
+
+export async function getAssignableCoursesApi(): Promise<AssignableCourse[]> {
+  const { data } = await apiClient.get<AssignableCourse[]>(
+    '/api/trainer/assignable-courses'
+  );
+  return data;
+}
+
+export async function getTrainerLearnersApi(): Promise<TrainerLearner[]> {
+  const { data } = await apiClient.get<TrainerLearner[]>(
+    '/api/trainer/learners'
+  );
+  return data;
+}
+
+export async function assignCourseApi(
+  learnerId: number,
+  courseId: number
+): Promise<AssignmentResult> {
+  const res = await apiClient.post<AssignmentResult>(
+    '/api/trainer/assignments',
+    {
+      learner_id: learnerId,
+      course_id: courseId,
+    }
+  );
+  return { ...res.data, created: res.status === 201 };
 }

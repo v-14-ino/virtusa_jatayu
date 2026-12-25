@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLearner } from '../context/LearnerContext';
 import type { UserRole } from '../types';
 
-const NAV_ITEMS = [
+const LEARNER_NAV_ITEMS = [
   { to: '/', label: 'Profile' },
   { to: '/gaps', label: 'Gap Analysis' },
   { to: '/recommendations', label: 'Recommendations' },
@@ -17,6 +17,9 @@ const ROLE_BADGE_CLASSES: Record<UserRole, string> = {
   admin: 'bg-purple-100 text-purple-800',
 };
 
+const ANALYTICS_URL: string =
+  import.meta.env.VITE_ANALYTICS_URL ?? 'http://localhost:8501';
+
 export function Navbar() {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
@@ -26,6 +29,13 @@ export function Navbar() {
     logout();
     navigate('/login', { replace: true });
   };
+
+  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+    `inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+      isActive
+        ? 'bg-indigo-50 text-indigo-700'
+        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+    }`;
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
@@ -55,27 +65,55 @@ export function Navbar() {
         </div>
 
         <nav className="flex items-center gap-1" aria-label="Primary">
-          {NAV_ITEMS.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/'}
-              className={({ isActive }) =>
-                `inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-indigo-50 text-indigo-700'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`
-              }
-            >
-              <span>{item.label}</span>
-              {item.to === '/gaps' && gaps.length > 0 && (
-                <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-100 px-1.5 text-[11px] font-semibold text-rose-700 tabular-nums">
-                  {gaps.length}
+          {user?.role === 'trainer' ? (
+            <>
+              <NavLink to="/trainer" className={navLinkClass}>
+                <span>Trainer Workspace</span>
+              </NavLink>
+              <a
+                href={ANALYTICS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+              >
+                <span>Analytics</span>
+                <span aria-hidden="true" className="text-xs">
+                  &#8599;
                 </span>
+              </a>
+            </>
+          ) : (
+            <>
+              {LEARNER_NAV_ITEMS.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.to === '/'}
+                  className={navLinkClass}
+                >
+                  <span>{item.label}</span>
+                  {item.to === '/gaps' && gaps.length > 0 && (
+                    <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-100 px-1.5 text-[11px] font-semibold text-rose-700 tabular-nums">
+                      {gaps.length}
+                    </span>
+                  )}
+                </NavLink>
+              ))}
+              {user?.role === 'admin' && (
+                <a
+                  href={ANALYTICS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                >
+                  <span>Analytics</span>
+                  <span aria-hidden="true" className="text-xs">
+                    &#8599;
+                  </span>
+                </a>
               )}
-            </NavLink>
-          ))}
+            </>
+          )}
         </nav>
 
         <div className="flex items-center gap-2.5">
@@ -93,9 +131,11 @@ export function Navbar() {
                     {user.role}
                   </span>
                 </div>
-                <p className="text-slate-500">
-                  {learner?.target_role ?? 'No target role'}
-                </p>
+                {user.role === 'learner' && (
+                  <p className="text-slate-500">
+                    {learner?.target_role ?? 'No target role'}
+                  </p>
+                )}
               </div>
             </div>
           )}
