@@ -114,6 +114,7 @@ def get_roadmap(learner_id: int) -> tuple[dict[str, Any] | None, str | None, int
                 "estimated_weeks": 0,
                 "steps": [],
                 "skipped_completed_skills": skipped_completed_skills,
+                "unavailable_gap_skills": [],
             },
             None,
             200,
@@ -122,7 +123,11 @@ def get_roadmap(learner_id: int) -> tuple[dict[str, Any] | None, str | None, int
     ordered_gaps, dependents = _topological_sort_gaps(gaps)
 
     all_courses = db.session.scalars(
-        select(Course).where(Course.skill_id.in_(list(gap_skill_ids)))
+        select(Course).where(
+            Course.skill_id.in_(list(gap_skill_ids)),
+            Course.approval_status == "approved",
+            Course.is_visible.is_(True),
+        )
     ).all()
     courses_by_skill: dict[int, list[Course]] = {}
     for course in all_courses:
@@ -136,6 +141,7 @@ def get_roadmap(learner_id: int) -> tuple[dict[str, Any] | None, str | None, int
     }
 
     steps: list[dict[str, Any]] = []
+    unavailable_gap_skills: list[str] = []
     total_hours = 0
 
     for gap in ordered_gaps:
@@ -144,6 +150,7 @@ def get_roadmap(learner_id: int) -> tuple[dict[str, Any] | None, str | None, int
             gap["required_proficiency"],
         )
         if course is None:
+            unavailable_gap_skills.append(gap["skill_name"])
             continue
 
         enrollment = enrollment_by_course.get(course.course_id)
@@ -183,6 +190,7 @@ def get_roadmap(learner_id: int) -> tuple[dict[str, Any] | None, str | None, int
             "estimated_weeks": estimated_weeks,
             "steps": steps,
             "skipped_completed_skills": skipped_completed_skills,
+            "unavailable_gap_skills": unavailable_gap_skills,
         },
         None,
         200,

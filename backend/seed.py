@@ -5,6 +5,7 @@ from app import create_app
 from app.catalog_data import COURSES, KEYWORD_RULES, ROLES, SEED_LEARNER, SKILLS
 from app.extensions import db
 from app.models import (
+    AuditLog,
     Course,
     KeywordSkillMap,
     Learner,
@@ -13,6 +14,7 @@ from app.models import (
     RoleAlias,
     RoleSkill,
     Skill,
+    TrainerQualification,
     User,
 )
 from app.services.role_resolver import normalize_text
@@ -38,17 +40,59 @@ SEED_USERS: list[dict[str, str]] = [
     },
 ]
 
+DEFAULT_TRAINER_QUALS: list[tuple[str, str, int]] = [
+    ("Python", "Advanced", 5),
+    ("SQL", "Advanced", 5),
+    ("Statistics", "Advanced", 5),
+    ("Power BI", "Advanced", 5),
+]
 
-def _ensure_learner_user_id_column() -> None:
+
+def _ensure_postgres_columns() -> None:
     if db.engine.dialect.name != "postgresql":
         return
-    db.session.execute(
-        text(
+
+    statements = [
+        (
             "ALTER TABLE learners "
             "ADD COLUMN IF NOT EXISTS user_id INTEGER UNIQUE "
             "REFERENCES users(user_id) ON DELETE SET NULL"
-        )
-    )
+        ),
+        (
+            "ALTER TABLE users "
+            "ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE"
+        ),
+        "ALTER TABLE courses ADD COLUMN IF NOT EXISTS description TEXT",
+        "ALTER TABLE courses ADD COLUMN IF NOT EXISTS review_note VARCHAR(255)",
+        (
+            "ALTER TABLE courses "
+            "ADD COLUMN IF NOT EXISTS created_by_user_id INTEGER "
+            "REFERENCES users(user_id) ON DELETE SET NULL"
+        ),
+        (
+            "ALTER TABLE courses "
+            "ADD COLUMN IF NOT EXISTS approval_status VARCHAR(20) NOT NULL DEFAULT 'approved'"
+        ),
+        (
+            "ALTER TABLE courses "
+            "ADD COLUMN IF NOT EXISTS is_visible BOOLEAN NOT NULL DEFAULT TRUE"
+        ),
+        (
+            "ALTER TABLE courses "
+            "ADD COLUMN IF NOT EXISTS created_at TIMESTAMP WITH TIME ZONE"
+        ),
+        (
+            "ALTER TABLE enrollments "
+            "ADD COLUMN IF NOT EXISTS assigned_by_user_id INTEGER "
+            "REFERENCES users(user_id) ON DELETE SET NULL"
+        ),
+        (
+            "ALTER TABLE enrollments "
+            "ADD COLUMN IF NOT EXISTS assigned_at TIMESTAMP WITH TIME ZONE"
+        ),
+    ]
+    for stmt in statements:
+        db.session.execute(text(stmt))
     db.session.commit()
 
 
@@ -64,9 +108,11 @@ def _sync_postgres_sequences() -> None:
         ("keyword_skill_map", "id"),
         ("courses", "course_id"),
         ("users", "user_id"),
+        ("trainer_qualifications", "id"),
         ("learners", "learner_id"),
         ("learner_skills", "id"),
         ("enrollments", "enrollment_id"),
+        ("audit_logs", "id"),
     ]
     for table_name, pk_col in targets:
         db.session.execute(
@@ -80,22 +126,67 @@ def _sync_postgres_sequences() -> None:
         )
 
 
+def _seed_default_trainer_quals(trainer_user: User) -> bool:
+    added = False
+    for skill_name, proficiency, years in DEFAULT_TRAINER_QUALS:
+        skill = db.session.scalar(
+            select(Skill).where(Skill.skill_name == skill_name)
+        )
+        if skill is None:
+            continue
+        db.session.add(
+            TrainerQualification(
+                user_id=trainer_user.user_id,
+                skill_id=skill.skill_id,
+                proficiency=proficiency,
+                years_experience=years,
+            )
+        )
+        added = True
+    return added
+
+
 def _seed_users_and_links() -> bool:
     changed = False
     for spec in SEED_USERS:
         existing_user = db.session.scalar(
             select(User).where(User.email == spec["email"])
         )
+        created_now = False
         if existing_user is None:
             existing_user = User(
                 email=spec["email"],
                 password_hash=generate_password_hash(spec["password"]),
                 full_name=spec["full_name"],
                 role=spec["role"],
+                is_active=True,
             )
             db.session.add(existing_user)
             db.session.flush()
+            created_now = True
             changed = True
+
+        if spec["email"] == "trainer@smartlms.local":
+            if created_now:
+                if _seed_default_trainer_quals(existing_user):
+                    changed = True
+            else:
+                total_quals = (
+                    db.session.scalar(select(func.count(TrainerQualification.id)))
+                    or 0
+                )
+                edited_by_admin = (
+                    db.session.scalar(
+                        select(func.count(AuditLog.id)).where(
+                            AuditLog.action == "trainer.update",
+                            AuditLog.entity_id == existing_user.user_id,
+                        )
+                    )
+                    or 0
+                )
+                if total_quals == 0 and edited_by_admin == 0:
+                    if _seed_default_trainer_quals(existing_user):
+                        changed = True
 
         if spec["email"] == SEED_LEARNER["email"]:
             alex_learner = db.session.scalar(
@@ -112,7 +203,7 @@ def _seed_users_and_links() -> bool:
 
 
 def seed_if_empty() -> bool:
-    _ensure_learner_user_id_column()
+    _ensure_postgres_columns()
 
     seeded_catalog = False
     existing_roles = db.session.scalar(select(func.count(Role.role_id))) or 0
@@ -182,6 +273,8 @@ def seed_if_empty() -> bool:
                     pass_threshold=course_item["pass_threshold"],
                     course_type=course_item["course_type"],
                     category=course_item["category"],
+                    approval_status="approved",
+                    is_visible=True,
                 )
             )
 

@@ -27,7 +27,9 @@ def build_recommendations(
     )
 
     all_courses = db.session.scalars(
-        select(Course).options(selectinload(Course.skill))
+        select(Course)
+        .where(Course.approval_status == "approved", Course.is_visible.is_(True))
+        .options(selectinload(Course.skill))
     ).all()
 
     available_courses = [

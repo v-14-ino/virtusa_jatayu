@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import HTTPException
 
 from app.extensions import cors, db, jwt
+from app.models import User
 from app.routes import register_blueprints
 from config import Config
 
@@ -20,6 +21,26 @@ def create_app(config_object: type[Config] = Config) -> Flask:
     cors.init_app(app, resources={r"/api/*": {"origins": "*"}})
     jwt.init_app(app)
     register_blueprints(app)
+
+    @jwt.user_lookup_loader
+    def load_active_user(_jwt_header, jwt_data):
+        raw_identity = jwt_data.get("sub")
+        if raw_identity is None:
+            return None
+        try:
+            user_id = int(raw_identity)
+        except (TypeError, ValueError):
+            return None
+        user = db.session.get(User, user_id)
+        if user is None or not user.is_active:
+            return None
+        return user
+
+    @jwt.user_lookup_error_loader
+    def handle_user_lookup_error(_jwt_header, _jwt_data):
+        return _error_response(
+            "UNAUTHORIZED", "Account is inactive or no longer exists.", 401
+        )
 
     @jwt.unauthorized_loader
     def handle_missing_token(reason: str):

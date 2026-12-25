@@ -136,3 +136,145 @@ class LoginRequest(BaseModel):
         if "@" not in cleaned:
             raise ValueError("Email must contain '@'.")
         return cleaned
+
+
+class QualificationInput(BaseModel):
+    skill_id: int = Field(gt=0)
+    proficiency: ProficiencyLevel
+    years_experience: int = Field(default=0, ge=0, le=50)
+
+
+class TrainerCourseWrite(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    skill_id: int = Field(gt=0)
+    level: ProficiencyLevel
+    duration_hours: int = Field(ge=1, le=200)
+    course_type: CourseType
+    description: Optional[str] = Field(default=None, max_length=2000)
+    pass_threshold: int = Field(default=60, ge=0, le=100)
+
+    @field_validator("title")
+    @classmethod
+    def strip_title(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("title must not be blank.")
+        return cleaned
+
+
+class TrainerAssignmentCreate(BaseModel):
+    learner_id: int = Field(gt=0)
+    course_id: int = Field(gt=0)
+
+
+class AdminTrainerCreate(BaseModel):
+    full_name: str = Field(min_length=1, max_length=100)
+    email: str = Field(min_length=3, max_length=150)
+    password: str = Field(min_length=8, max_length=128)
+    qualifications: list[QualificationInput] = Field(default_factory=list)
+
+    @field_validator("full_name", "email")
+    @classmethod
+    def strip_fields(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Field must not be blank.")
+        return cleaned
+
+    @field_validator("email")
+    @classmethod
+    def lower_email(cls, value: str) -> str:
+        if "@" not in value:
+            raise ValueError("Email must contain '@'.")
+        return value.lower()
+
+
+class AdminTrainerUpdate(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    email: Optional[str] = Field(default=None, min_length=3, max_length=150)
+    is_active: Optional[bool] = None
+    qualifications: Optional[list[QualificationInput]] = None
+
+    @field_validator("full_name", "email")
+    @classmethod
+    def strip_optional_fields(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Field must not be blank.")
+        return cleaned
+
+    @field_validator("email")
+    @classmethod
+    def lower_optional_email(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        if "@" not in value:
+            raise ValueError("Email must contain '@'.")
+        return value.lower()
+
+
+class AdminLearnerCreate(BaseModel):
+    full_name: str = Field(min_length=1, max_length=100)
+    email: str = Field(min_length=3, max_length=150)
+    password: str = Field(min_length=8, max_length=128)
+    target_role_id: Optional[int] = Field(default=None, gt=0)
+
+    @field_validator("full_name", "email")
+    @classmethod
+    def strip_learner_fields(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Field must not be blank.")
+        return cleaned
+
+    @field_validator("email")
+    @classmethod
+    def lower_learner_email(cls, value: str) -> str:
+        if "@" not in value:
+            raise ValueError("Email must contain '@'.")
+        return value.lower()
+
+
+class AdminLearnerUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    email: Optional[str] = Field(default=None, min_length=3, max_length=150)
+    target_role_id: Optional[int] = Field(default=None, gt=0)
+    is_active: Optional[bool] = None
+
+    @field_validator("name", "email")
+    @classmethod
+    def strip_optional_learner(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Field must not be blank.")
+        return cleaned
+
+    @field_validator("email")
+    @classmethod
+    def lower_optional_learner_email(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        if "@" not in value:
+            raise ValueError("Email must contain '@'.")
+        return value.lower()
+
+
+class CourseApprovalRequest(BaseModel):
+    decision: Literal["approve", "reject"]
+    note: Optional[str] = Field(default=None, max_length=255)
+
+    @field_validator("note")
+    @classmethod
+    def strip_note(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class CourseVisibilityRequest(BaseModel):
+    is_visible: bool

@@ -2,6 +2,7 @@ from typing import Any
 
 from flask_jwt_extended import create_access_token
 from sqlalchemy import select
+from werkzeug.exceptions import Forbidden
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.extensions import db
@@ -14,6 +15,7 @@ def serialize_user(user: User) -> dict[str, Any]:
         "email": user.email,
         "full_name": user.full_name,
         "role": user.role,
+        "is_active": user.is_active,
         "created_at": user.created_at.isoformat() if user.created_at else None,
     }
 
@@ -44,6 +46,7 @@ def register_learner_user(
         email=normalized_email,
         password_hash=generate_password_hash(password),
         role="learner",
+        is_active=True,
     )
     db.session.add(user)
     db.session.flush()
@@ -81,6 +84,8 @@ def authenticate_user(email: str, password: str) -> dict[str, Any] | None:
     user = db.session.scalar(select(User).where(User.email == normalized_email))
     if user is None or not check_password_hash(user.password_hash, password):
         return None
+    if not user.is_active:
+        raise Forbidden("Account is deactivated. Contact an administrator.")
 
     return {
         "token": _issue_token(user),
@@ -91,7 +96,7 @@ def authenticate_user(email: str, password: str) -> dict[str, Any] | None:
 
 def get_current_user_payload(user_id: int) -> dict[str, Any] | None:
     user = db.session.get(User, user_id)
-    if user is None:
+    if user is None or not user.is_active:
         return None
     return {
         "user": serialize_user(user),
@@ -101,7 +106,7 @@ def get_current_user_payload(user_id: int) -> dict[str, Any] | None:
 
 def can_access_learner(user_id: int, target_learner_id: int) -> bool:
     user = db.session.get(User, user_id)
-    if user is None:
+    if user is None or not user.is_active:
         return False
     if user.role in ("admin", "trainer"):
         return True

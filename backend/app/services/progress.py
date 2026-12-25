@@ -3,6 +3,7 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
+from werkzeug.exceptions import BadRequest
 
 from app.extensions import db
 from app.models import Course, Enrollment, Learner, LearnerSkill
@@ -27,6 +28,14 @@ def enroll_learner(
             },
             False,
         )
+
+    course = db.session.get(Course, course_id)
+    if (
+        course is None
+        or course.approval_status != "approved"
+        or not course.is_visible
+    ):
+        raise BadRequest("Course is not available.")
 
     enrollment = Enrollment(
         learner_id=learner_id,

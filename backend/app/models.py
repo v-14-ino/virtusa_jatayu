@@ -119,6 +119,9 @@ class User(db.Model):
     role: Mapped[str] = mapped_column(
         String(20), nullable=False, default="learner", server_default="learner"
     )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utc_now
     )
@@ -126,6 +129,38 @@ class User(db.Model):
     learner: Mapped[Optional["Learner"]] = relationship(
         back_populates="user", uselist=False
     )
+    qualifications: Mapped[list["TrainerQualification"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+
+
+class TrainerQualification(db.Model):
+    __tablename__ = "trainer_qualifications"
+    __table_args__ = (
+        CheckConstraint(
+            "proficiency IN ('Beginner', 'Intermediate', 'Advanced')",
+            name="ck_trainer_qualifications_proficiency",
+        ),
+        UniqueConstraint("user_id", "skill_id", name="uq_trainer_qual_user_skill"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False
+    )
+    skill_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("skills.skill_id", ondelete="CASCADE"), nullable=False
+    )
+    proficiency: Mapped[str] = mapped_column(String(20), nullable=False)
+    years_experience: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utc_now
+    )
+
+    user: Mapped["User"] = relationship(back_populates="qualifications")
+    skill: Mapped["Skill"] = relationship()
 
 
 class Learner(db.Model):
@@ -193,6 +228,10 @@ class Course(db.Model):
             "course_type IN ('core', 'elective')",
             name="ck_courses_course_type",
         ),
+        CheckConstraint(
+            "approval_status IN ('pending', 'approved', 'rejected')",
+            name="ck_courses_approval_status",
+        ),
     )
 
     course_id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -209,8 +248,25 @@ class Course(db.Model):
         String(20), nullable=False, default="core", server_default="core"
     )
     category: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    review_note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    created_by_user_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True
+    )
+    approval_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="pending", server_default="pending"
+    )
+    is_visible: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    created_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=_utc_now
+    )
 
     skill: Mapped["Skill"] = relationship(back_populates="courses")
+    creator: Mapped[Optional["User"]] = relationship(
+        foreign_keys=[created_by_user_id]
+    )
     enrollments: Mapped[list["Enrollment"]] = relationship(
         back_populates="course", cascade="all, delete-orphan"
     )
@@ -240,9 +296,33 @@ class Enrollment(db.Model):
         server_default="Not Started",
     )
     assessment_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    assigned_by_user_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True
+    )
+    assigned_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utc_now, onupdate=_utc_now
     )
 
     learner: Mapped["Learner"] = relationship(back_populates="enrollments")
     course: Mapped["Course"] = relationship(back_populates="enrollments")
+
+
+class AuditLog(db.Model):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    actor_user_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True
+    )
+    action: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    entity_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    entity_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    details: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utc_now
+    )
+
+    actor: Mapped[Optional["User"]] = relationship(foreign_keys=[actor_user_id])
