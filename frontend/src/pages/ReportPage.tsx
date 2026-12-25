@@ -1,13 +1,27 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertCircle,
+  ArrowRight,
+  Award,
+  BookOpen,
+  CheckCircle2,
+  Compass,
+  Download,
+  Loader2,
+  RefreshCw,
+  Route,
+  Target,
+} from 'lucide-react';
+import {
   downloadReportPdfApi,
   extractApiErrorMessage,
   getRoadmapApi,
 } from '../api/client';
 import { useLearner } from '../context/LearnerContext';
-import { ProgressBar } from '../components/ProgressBar';
+import { useToast } from '../components/Toast';
 import { SkillTag } from '../components/SkillTag';
+import { Skeleton, SkeletonCard, SkeletonTable } from '../components/Skeleton';
 import type { Enrollment, EnrollmentStatus, RoadmapStep } from '../types';
 
 const STATUS_OPTIONS: EnrollmentStatus[] = [
@@ -16,12 +30,56 @@ const STATUS_OPTIONS: EnrollmentStatus[] = [
   'Completed',
 ];
 
+const STATUS_BADGE: Record<EnrollmentStatus, string> = {
+  'Not Started': 'border-slate-200 bg-slate-100 text-slate-700',
+  'In Progress': 'border-amber-200 bg-amber-50 text-amber-800',
+  Completed: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+};
+
 interface DraftRow {
   status: EnrollmentStatus;
   score: string;
 }
 
+function ProgressRing({ percent }: { percent: number }) {
+  const radius = 22;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+  const offset = circumference - (clamped / 100) * circumference;
+
+  return (
+    <div className="relative flex h-14 w-14 shrink-0 items-center justify-center">
+      <svg className="h-14 w-14 -rotate-90" viewBox="0 0 56 56" aria-hidden="true">
+        <circle
+          cx="28"
+          cy="28"
+          r={radius}
+          fill="none"
+          stroke="#e2e8f0"
+          strokeWidth="5"
+        />
+        <circle
+          cx="28"
+          cy="28"
+          r={radius}
+          fill="none"
+          stroke={clamped === 100 ? '#10b981' : '#4f46e5'}
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          className="transition-all duration-500 ease-out"
+        />
+      </svg>
+      <span className="absolute text-xs font-bold tabular-nums text-slate-900">
+        {clamped}%
+      </span>
+    </div>
+  );
+}
+
 export function ReportPage() {
+  const toast = useToast();
   const {
     report,
     targetRole,
@@ -33,7 +91,7 @@ export function ReportPage() {
   } = useLearner();
 
   const [drafts, setDrafts] = useState<Record<number, DraftRow>>({});
-  const [notice, setNotice] = useState<string | null>(null);
+  const [savingCourseId, setSavingCourseId] = useState<number | null>(null);
   const [roadmapPreview, setRoadmapPreview] = useState<RoadmapStep[]>([]);
   const [downloadingPdf, setDownloadingPdf] = useState<boolean>(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
@@ -57,8 +115,11 @@ export function ReportPage() {
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
+      toast.success(`Downloaded smartlms_report_${report.learner.learner_id}.pdf.`);
     } catch (err) {
-      setPdfError(extractApiErrorMessage(err));
+      const message = extractApiErrorMessage(err);
+      setPdfError(message);
+      toast.error(`PDF download failed: ${message}`);
     } finally {
       setDownloadingPdf(false);
     }
@@ -88,7 +149,7 @@ export function ReportPage() {
     if (!report) return;
     setDrafts((prev) => {
       const next: Record<number, DraftRow> = {};
-      for (const e of report.enrollments) {
+      for (const e of report.enrollments ?? []) {
         next[e.course_id] = prev[e.course_id] ?? {
           status: e.status,
           score:
@@ -119,11 +180,9 @@ export function ReportPage() {
       ...prev,
       [courseId]: { ...(prev[courseId] ?? fallback), ...patch },
     }));
-    setNotice(null);
   };
 
   const handleSaveEnrollment = async (enrollment: Enrollment) => {
-    setNotice(null);
     clearError();
     const draft = getDraft(enrollment);
     const trimmedScore = draft.score.trim();
@@ -136,24 +195,54 @@ export function ReportPage() {
       parsedScore = numeric;
     }
 
+    setSavingCourseId(enrollment.course_id);
     try {
       await updateEnrollment(enrollment.course_id, {
         status: draft.status,
         assessment_score: parsedScore,
       });
       if (draft.status === 'Completed' && parsedScore !== null && parsedScore >= 60) {
-        setNotice(
-          `Completed "${enrollment.title ?? `Course #${enrollment.course_id}`}" with ${parsedScore}%. Skill "${enrollment.skill_name ?? ''}" is now verified!`
+        toast.success(
+          `Completed "${enrollment.title ?? `Course #${enrollment.course_id}`}" (${parsedScore}%). Skill verified!`
         );
       } else {
-        setNotice(
-          `Updated enrollment status for "${enrollment.title ?? `Course #${enrollment.course_id}`}".`
+        toast.success(
+          `Updated enrollment for "${enrollment.title ?? `Course #${enrollment.course_id}`}".`
         );
       }
-    } catch {
-      return;
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to update enrollment.'
+      );
+    } finally {
+      setSavingCourseId(null);
     }
   };
+
+  if (loading && !report) {
+    return (
+      <div className="space-y-6">
+        <div className="space-y-2">
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="h-4 w-80 max-w-full" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <SkeletonCard lines={1} />
+          <SkeletonCard lines={1} />
+          <SkeletonCard lines={1} />
+          <SkeletonCard lines={1} />
+        </div>
+        <SkeletonTable rows={3} columns={5} />
+      </div>
+    );
+  }
+
+  const safeProgress =
+    typeof report?.progress_percent === 'number' ? report.progress_percent : 0;
+  const safeCurrentSkills = report?.current_skills ?? [];
+  const safeGaps = report?.gaps ?? [];
+  const safeEnrollments = report?.enrollments ?? [];
+  const safeGapRecs = report?.recommendations?.gap_recommendations ?? [];
 
   const roleSkillIds = new Set<number>(
     (targetRole?.required_skills ?? []).map((s) => s.skill_id)
@@ -162,12 +251,10 @@ export function ReportPage() {
     (targetRole?.required_skills ?? []).map((s) => s.skill_name.toLowerCase())
   );
   const gapCourseIds = new Set<number>(
-    (report?.recommendations.gap_recommendations ?? []).flatMap((g) =>
-      g.courses.map((c) => c.course_id)
-    )
+    safeGapRecs.flatMap((g) => g.courses.map((c) => c.course_id))
   );
 
-  const roleEnrollments = (report?.enrollments ?? []).filter(
+  const roleEnrollments = safeEnrollments.filter(
     (e) =>
       gapCourseIds.has(e.course_id) ||
       (e.skill_name !== undefined &&
@@ -176,7 +263,7 @@ export function ReportPage() {
   const roleEnrollmentIds = new Set<number>(
     roleEnrollments.map((e) => e.course_id)
   );
-  const additionalEnrollments = (report?.enrollments ?? []).filter(
+  const additionalEnrollments = safeEnrollments.filter(
     (e) => !roleEnrollmentIds.has(e.course_id)
   );
 
@@ -189,14 +276,14 @@ export function ReportPage() {
 
     return (
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="w-full min-w-[680px] text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
-              <th className="px-6 py-3 font-semibold">Course</th>
-              <th className="px-6 py-3 font-semibold">Skill</th>
-              <th className="px-6 py-3 font-semibold">Status</th>
-              <th className="px-6 py-3 font-semibold">Score (0–100)</th>
-              <th className="px-6 py-3 font-semibold">Action</th>
+              <th className="px-5 py-3 font-semibold sm:px-6">Course</th>
+              <th className="px-5 py-3 font-semibold sm:px-6">Skill</th>
+              <th className="px-5 py-3 font-semibold sm:px-6">Status</th>
+              <th className="px-5 py-3 font-semibold sm:px-6">Score (0–100)</th>
+              <th className="px-5 py-3 font-semibold sm:px-6">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -209,23 +296,24 @@ export function ReportPage() {
                 (Number.isNaN(numericScore) ||
                   numericScore < 0 ||
                   numericScore > 100);
+              const isSaving = savingCourseId === enrollment.course_id;
               return (
                 <tr
                   key={enrollment.enrollment_id}
-                  className="hover:bg-slate-50/60"
+                  className="hover:bg-slate-50/70"
                 >
-                  <td className="px-6 py-3.5">
+                  <td className="px-5 py-3.5 sm:px-6">
                     <p className="font-semibold text-slate-900">
                       {enrollment.title ?? `Course #${enrollment.course_id}`}
                     </p>
-                    <p className="text-xs text-slate-500 tabular-nums">
+                    <p className="text-xs tabular-nums text-slate-500">
                       Pass threshold: 60%
                     </p>
                   </td>
-                  <td className="px-6 py-3.5 text-slate-700">
+                  <td className="px-5 py-3.5 text-slate-700 sm:px-6">
                     {enrollment.skill_name ?? '—'}
                   </td>
-                  <td className="px-6 py-3.5">
+                  <td className="px-5 py-3.5 sm:px-6">
                     <select
                       aria-label={`Status for ${enrollment.title ?? enrollment.course_id}`}
                       value={draft.status}
@@ -236,7 +324,7 @@ export function ReportPage() {
                           draft
                         )
                       }
-                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      className="lms-input w-auto min-w-[132px] py-1.5 text-xs font-medium"
                     >
                       {STATUS_OPTIONS.map((opt) => (
                         <option key={opt} value={opt}>
@@ -245,7 +333,7 @@ export function ReportPage() {
                       ))}
                     </select>
                   </td>
-                  <td className="px-6 py-3.5">
+                  <td className="px-5 py-3.5 sm:px-6">
                     <input
                       type="number"
                       min={0}
@@ -261,10 +349,10 @@ export function ReportPage() {
                           draft
                         )
                       }
-                      className={`w-24 rounded-lg border px-2.5 py-1.5 text-xs tabular-nums focus:outline-none focus:ring-1 ${
+                      className={`lms-input w-24 py-1.5 text-xs tabular-nums ${
                         scoreInvalid
-                          ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500'
-                          : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-500'
+                          ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
+                          : ''
                       }`}
                     />
                     {scoreInvalid && (
@@ -273,14 +361,17 @@ export function ReportPage() {
                       </p>
                     )}
                   </td>
-                  <td className="px-6 py-3.5">
+                  <td className="px-5 py-3.5 sm:px-6">
                     <button
                       type="button"
-                      disabled={loading || scoreInvalid}
+                      disabled={loading || isSaving || scoreInvalid}
                       onClick={() => void handleSaveEnrollment(enrollment)}
-                      className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="lms-btn-primary py-1.5 text-xs"
                     >
-                      Update
+                      {isSaving && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      )}
+                      <span>{isSaving ? 'Saving...' : 'Update'}</span>
                     </button>
                   </td>
                 </tr>
@@ -297,10 +388,12 @@ export function ReportPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Consolidated Learning Report
+            Skill Gap Report
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Track role skills, remaining gaps, gap course assessments, additional enrollments, and readiness.
+            {report
+              ? `Generated for ${report.learner.name} · ${new Date(report.generated_at).toLocaleString()}`
+              : 'Track your skills, gaps, course assessments, and readiness.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -313,30 +406,41 @@ export function ReportPage() {
                 : 'Download formatted PDF report'
             }
             onClick={() => void handleDownloadPdf()}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="lms-btn-primary"
           >
-            <span>{downloadingPdf ? 'Generating PDF...' : 'Download PDF Report'}</span>
+            {downloadingPdf ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Download className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span>
+              {downloadingPdf ? 'Generating PDF...' : 'Download PDF Report'}
+            </span>
           </button>
           <button
             type="button"
             disabled={loading}
             onClick={() => void refreshReport()}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-50"
+            className="lms-btn-secondary"
           >
-            Refresh Report
+            <RefreshCw
+              className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span>Refresh</span>
           </button>
         </div>
       </div>
 
       {!hasTargetRole && report && (
-        <p className="-mt-4 text-right text-xs text-slate-500">
+        <p className="-mt-3 text-xs text-slate-500">
           Select a target role first to enable PDF download.
         </p>
       )}
 
       {pdfError && (
         <div
-          className="flex items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
           role="alert"
         >
           <span>Failed to download PDF report: {pdfError}</span>
@@ -350,152 +454,278 @@ export function ReportPage() {
         </div>
       )}
 
-      {loading && (
-        <div
-          className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-800"
-          role="status"
-        >
-          Refreshing consolidated report...
-        </div>
-      )}
-
       {error && (
         <div
-          className="flex items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
           role="alert"
         >
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={clearError}
-            className="text-xs font-semibold text-rose-700 underline hover:text-rose-900"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {notice && (
-        <div
-          className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
-          role="status"
-        >
-          {notice}
+          <span className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+            <span>{error}</span>
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void refreshReport()}
+              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+            >
+              <RefreshCw className="h-3 w-3" aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+            <button
+              type="button"
+              onClick={clearError}
+              className="text-xs font-semibold text-rose-700 underline hover:text-rose-900"
+            >
+              Dismiss
+            </button>
+          </div>
         </div>
       )}
 
       {!report ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
-          <p className="text-sm font-medium text-slate-700">
+        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
+          <Compass className="h-8 w-8 text-slate-400" aria-hidden="true" />
+          <p className="mt-3 text-sm font-semibold text-slate-800">
             No report available without an active learner.
           </p>
-          <Link
-            to="/"
-            className="mt-3 inline-block text-sm font-semibold text-indigo-600 hover:underline"
-          >
-            Go to Profile &rarr;
+          <Link to="/" className="lms-btn-primary mt-4">
+            <span>Go to Profile</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
       ) : report.learner.target_role_id === null ||
         !report.learner.target_role ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
-          <p className="text-base font-semibold text-slate-800">
+        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+            <Compass className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <p className="mt-3 text-base font-semibold text-slate-900">
             No target role selected. Choose one on Profile to see gaps and progress.
           </p>
-          <Link
-            to="/"
-            className="mt-4 inline-flex items-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
-          >
-            Go to Profile &rarr;
+          <Link to="/" className="lms-btn-primary mt-5">
+            <span>Go to Profile</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
       ) : (
         <>
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="lms-card flex items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
-                  Target Role: {report.learner.target_role ?? 'Unassigned'}
-                  {targetRole?.category && !targetRole.is_custom
-                    ? ` · ${targetRole.category}`
-                    : ''}
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                  Overall Progress
                 </p>
-                <h2 className="mt-1 text-xl font-bold text-slate-900">
-                  {report.learner.name}
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Generated {new Date(report.generated_at).toLocaleString()}
+                <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">
+                  {Math.round(safeProgress)}%
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  {report.learner.target_role}
                 </p>
               </div>
-              <div className="w-full max-w-xs">
-                <ProgressBar
-                  percent={report.progress_percent}
-                  label="Gaps Closed Progress"
-                />
-              </div>
+              <ProgressRing percent={safeProgress} />
             </div>
-          </section>
 
-          <div className="grid gap-6 lg:grid-cols-2">
-            <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h3 className="text-base font-semibold text-slate-900">
-                Current Skills ({report.current_skills.length})
-              </h3>
-              {report.current_skills.length === 0 ? (
-                <p className="mt-3 text-sm text-slate-500">
-                  No skills recorded yet.
+            <div className="lms-card flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                  Gap Progress
                 </p>
-              ) : (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {report.current_skills.map((skill) => (
-                    <SkillTag
-                      key={skill.skill_id}
-                      name={skill.skill_name}
-                      proficiency={skill.proficiency}
-                      verified={skill.verified}
-                      variant={
-                        roleSkillIds.has(skill.skill_id) ? 'current' : 'neutral'
-                      }
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
+                <p className="mt-1.5 text-2xl font-bold tabular-nums text-rose-700">
+                  {safeGaps.length} open
+                </p>
+                <p className="text-[11px] font-medium text-slate-500 tabular-nums">
+                  {Math.round(safeProgress)}% closed
+                </p>
+              </div>
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
+                <Target className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
 
-            <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h3 className="text-base font-semibold text-slate-900">
-                Remaining Skill Gaps ({report.gaps.length})
-              </h3>
-              {report.gaps.length === 0 ? (
-                <p className="mt-3 text-sm font-medium text-emerald-700">
-                  All required skills for {report.learner.target_role} are satisfied!
+            <div className="lms-card flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                  Current Skills
                 </p>
-              ) : (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {report.gaps.map((gap) => (
-                    <SkillTag
-                      key={gap.skill_id}
-                      name={gap.skill_name}
-                      proficiency={gap.required_proficiency}
-                      variant={gap.current_proficiency ? 'warning' : 'gap'}
-                      detail={
-                        gap.current_proficiency
-                          ? `(have ${gap.current_proficiency})`
-                          : '(missing)'
-                      }
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
+                <p className="mt-1.5 text-2xl font-bold tabular-nums text-indigo-700">
+                  {safeCurrentSkills.length}
+                </p>
+              </div>
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                <Award className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
+
+            <div className="lms-card flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                  Enrollments
+                </p>
+                <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
+                  {safeEnrollments.length}
+                </p>
+              </div>
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                <BookOpen className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
           </div>
 
-          <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
+          <div className="grid gap-6 lg:grid-cols-12">
+            <div className="space-y-6 lg:col-span-5">
+              <section className="lms-card">
+                <h2 className="text-base font-semibold text-slate-900">
+                  Current Skills ({safeCurrentSkills.length})
+                </h2>
+                {safeCurrentSkills.length === 0 ? (
+                  <p className="mt-3 text-sm text-slate-500">
+                    No skills added yet.
+                  </p>
+                ) : (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {safeCurrentSkills.map((skill) => (
+                      <SkillTag
+                        key={skill.skill_id}
+                        name={skill.skill_name}
+                        proficiency={skill.proficiency}
+                        verified={skill.verified}
+                        variant={
+                          roleSkillIds.has(skill.skill_id) ? 'current' : 'neutral'
+                        }
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="lms-card">
+                <h2 className="text-base font-semibold text-slate-900">
+                  Open Gaps ({safeGaps.length})
+                </h2>
+                {safeGaps.length === 0 ? (
+                  <div className="mt-3 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-800">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                    <span>No open gaps for {report.learner.target_role}.</span>
+                  </div>
+                ) : (
+                  <div className="mt-3 space-y-2.5">
+                    {safeGaps.map((gap) => (
+                      <div
+                        key={gap.skill_id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5"
+                      >
+                        <span className="text-sm font-semibold text-slate-900">
+                          {gap.skill_name}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="lms-badge border-slate-200 bg-white text-slate-600">
+                            {gap.current_proficiency ?? 'None'}
+                          </span>
+                          <span className="text-xs text-slate-400">&rarr;</span>
+                          <span
+                            className={`lms-badge ${
+                              gap.current_proficiency
+                                ? 'border-amber-200 bg-amber-50 text-amber-800'
+                                : 'border-rose-200 bg-rose-50 text-rose-700'
+                            }`}
+                          >
+                            {gap.required_proficiency}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+
+            <div className="space-y-6 lg:col-span-7">
+              {roadmapPreview.length > 0 && (
+                <section className="lms-card">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Route className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+                      <h2 className="text-base font-semibold text-slate-900">
+                        Roadmap Preview
+                      </h2>
+                    </div>
+                    <Link
+                      to="/roadmap"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline"
+                    >
+                      <span>View full roadmap</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+                  <ol className="mt-3 space-y-2">
+                    {roadmapPreview.map((step) => (
+                      <li
+                        key={step.course_id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-sm"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold tabular-nums text-indigo-700">
+                            {step.step}
+                          </span>
+                          <span className="font-medium text-slate-900">
+                            {step.title}
+                          </span>
+                        </div>
+                        <span className={`lms-badge ${STATUS_BADGE[step.status]}`}>
+                          {step.status}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              )}
+
+              <section className="lms-card">
+                <h2 className="text-base font-semibold text-slate-900">
+                  Recommended Gap Courses Summary
+                </h2>
+                {safeGapRecs.length === 0 ? (
+                  <p className="mt-3 text-sm text-slate-500">
+                    No outstanding gap course recommendations.
+                  </p>
+                ) : (
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    {safeGapRecs.map((group) => (
+                      <div
+                        key={group.skill_id}
+                        className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5"
+                      >
+                        <p className="text-sm font-semibold text-slate-900">
+                          {group.skill_name}
+                        </p>
+                        <ul className="mt-2 space-y-1 text-xs text-slate-600">
+                          {group.courses.map((course) => (
+                            <li
+                              key={course.course_id}
+                              className="flex items-center justify-between gap-2"
+                            >
+                              <span className="truncate">{course.title}</span>
+                              <span className="shrink-0 tabular-nums text-slate-400">
+                                {course.level} · {course.duration_hours}h
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          </div>
+
+          <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
               <div>
-                <h3 className="text-base font-semibold text-slate-900">
+                <h2 className="text-base font-semibold text-slate-900">
                   Gap &amp; Role Course Enrollments ({roleEnrollments.length})
-                </h3>
+                </h2>
                 <p className="text-xs text-slate-500">
                   Mark a course Completed with score &ge; 60% to verify the skill automatically.
                 </p>
@@ -513,11 +743,11 @@ export function ReportPage() {
             )}
           </section>
 
-          <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-200 px-6 py-4">
-              <h3 className="text-base font-semibold text-slate-900">
+          <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-card">
+            <div className="border-b border-slate-100 px-5 py-4 sm:px-6">
+              <h2 className="text-base font-semibold text-slate-900">
                 Additional Course Enrollments ({additionalEnrollments.length})
-              </h3>
+              </h2>
               <p className="text-xs text-slate-500">
                 Elective and supplementary courses tracked outside your target role gaps.
               </p>
@@ -525,79 +755,6 @@ export function ReportPage() {
             {renderEnrollmentTable(
               additionalEnrollments,
               'No additional or elective enrollments yet.'
-            )}
-          </section>
-
-          {roadmapPreview.length > 0 && (
-            <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-semibold text-slate-900">
-                  Roadmap Preview
-                </h3>
-                <Link
-                  to="/roadmap"
-                  className="text-xs font-semibold text-indigo-600 hover:underline"
-                >
-                  View full roadmap &rarr;
-                </Link>
-              </div>
-              <ol className="mt-3 space-y-2">
-                {roadmapPreview.map((step) => (
-                  <li
-                    key={step.course_id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700 tabular-nums">
-                        {step.step}
-                      </span>
-                      <span className="font-medium text-slate-900">
-                        {step.title}
-                      </span>
-                    </div>
-                    <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-600 border border-slate-200">
-                      {step.status}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
-
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-base font-semibold text-slate-900">
-              Recommended Gap Courses Summary
-            </h3>
-            {report.recommendations.gap_recommendations.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-500">
-                No outstanding gap course recommendations.
-              </p>
-            ) : (
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                {report.recommendations.gap_recommendations.map((group) => (
-                  <div
-                    key={group.skill_id}
-                    className="rounded-lg border border-slate-200 bg-slate-50 p-4"
-                  >
-                    <p className="text-sm font-semibold text-slate-900">
-                      {group.skill_name}
-                    </p>
-                    <ul className="mt-2 space-y-1 text-xs text-slate-600">
-                      {group.courses.map((course) => (
-                        <li
-                          key={course.course_id}
-                          className="flex items-center justify-between gap-2"
-                        >
-                          <span>{course.title}</span>
-                          <span className="shrink-0 text-slate-400 tabular-nums">
-                            {course.level} · {course.duration_hours}h
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
             )}
           </section>
         </>
