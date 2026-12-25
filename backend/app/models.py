@@ -129,9 +129,33 @@ class User(db.Model):
     learner: Mapped[Optional["Learner"]] = relationship(
         back_populates="user", uselist=False
     )
+    trainer_profile: Mapped[Optional["TrainerProfile"]] = relationship(
+        back_populates="user", uselist=False, cascade="all, delete-orphan"
+    )
     qualifications: Mapped[list["TrainerQualification"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+
+
+class TrainerProfile(db.Model):
+    __tablename__ = "trainer_profiles"
+    __table_args__ = (
+        CheckConstraint(
+            "experience_years >= 0 AND experience_years <= 50",
+            name="ck_trainer_profiles_experience_years",
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True
+    )
+    specialization: Mapped[str] = mapped_column(String(120), nullable=False)
+    experience_years: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utc_now
+    )
+
+    user: Mapped["User"] = relationship(back_populates="trainer_profile")
 
 
 class TrainerQualification(db.Model):
@@ -140,6 +164,10 @@ class TrainerQualification(db.Model):
         CheckConstraint(
             "proficiency IN ('Beginner', 'Intermediate', 'Advanced')",
             name="ck_trainer_qualifications_proficiency",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'rejected')",
+            name="ck_trainer_qualifications_status",
         ),
         UniqueConstraint("user_id", "skill_id", name="uq_trainer_qual_user_skill"),
     )
@@ -155,6 +183,10 @@ class TrainerQualification(db.Model):
     years_experience: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"
     )
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="approved", server_default="approved"
+    )
+    review_note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utc_now
     )

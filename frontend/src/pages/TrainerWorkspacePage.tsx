@@ -8,7 +8,7 @@ import {
   getAssignableCoursesApi,
   getTrainerCoursesApi,
   getTrainerLearnersApi,
-  getTrainerQualificationsApi,
+  getTrainerProfileApi,
   updateTrainerCourseApi,
 } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -73,6 +73,8 @@ export function TrainerWorkspacePage() {
   const [activeTab, setActiveTab] = useState<TabKey>('learners');
 
   const [learners, setLearners] = useState<TrainerLearner[]>([]);
+  const [specialization, setSpecialization] = useState<string | null>(null);
+  const [experienceYears, setExperienceYears] = useState<number>(0);
   const [qualifications, setQualifications] = useState<TrainerQualification[]>([]);
   const [courses, setCourses] = useState<TrainerCourse[]>([]);
   const [assignableCourses, setAssignableCourses] = useState<AssignableCourse[]>([]);
@@ -112,13 +114,17 @@ export function TrainerWorkspacePage() {
   }, []);
 
   const loadQualifications = useCallback(async () => {
-    const data = await getTrainerQualificationsApi();
-    setQualifications(data);
-    setCourseForm((prev) =>
-      prev.skill_id === 0 && data.length > 0
-        ? { ...prev, skill_id: data[0].skill_id }
-        : prev
-    );
+    const profile = await getTrainerProfileApi();
+    setSpecialization(profile.specialization);
+    setExperienceYears(profile.experience_years);
+    setQualifications(profile.qualifications);
+    const approved = profile.qualifications.filter((q) => q.status === 'approved');
+    setCourseForm((prev) => {
+      if (approved.some((q) => q.skill_id === prev.skill_id)) {
+        return prev;
+      }
+      return { ...prev, skill_id: approved[0]?.skill_id ?? 0 };
+    });
   }, []);
 
   const loadCourses = useCallback(async () => {
@@ -174,9 +180,21 @@ export function TrainerWorkspacePage() {
     [learners]
   );
 
+  const approvedQualifications = useMemo(
+    () => qualifications.filter((q) => q.status === 'approved'),
+    [qualifications]
+  );
+
+  const pendingQualificationsCount = useMemo(
+    () => qualifications.filter((q) => q.status === 'pending').length,
+    [qualifications]
+  );
+
   const selectedQualification = useMemo(
-    () => qualifications.find((q) => q.skill_id === courseForm.skill_id) ?? null,
-    [qualifications, courseForm.skill_id]
+    () =>
+      approvedQualifications.find((q) => q.skill_id === courseForm.skill_id) ??
+      null,
+    [approvedQualifications, courseForm.skill_id]
   );
 
   const levelExceedsQualification = Boolean(
@@ -229,7 +247,7 @@ export function TrainerWorkspacePage() {
     setEditingCourse(null);
     setCourseForm({
       ...EMPTY_FORM,
-      skill_id: qualifications[0]?.skill_id ?? 0,
+      skill_id: approvedQualifications[0]?.skill_id ?? 0,
     });
     setShowCourseForm(true);
     setError(null);
@@ -344,9 +362,17 @@ export function TrainerWorkspacePage() {
                 {user.full_name}
               </span>
             )}
+            {specialization && (
+              <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-800">
+                {specialization}
+              </span>
+            )}
+            <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+              {experienceYears} yr{experienceYears === 1 ? '' : 's'} experience
+            </span>
           </div>
           <p className="mt-1 text-sm text-slate-600">
-            Track learner progress, manage your submitted courses, and assign approved training. Qualifications are managed by Admin.
+            Track learner progress, manage your submitted courses, and assign approved training. Qualifications require Admin approval.
           </p>
         </div>
 
@@ -359,6 +385,16 @@ export function TrainerWorkspacePage() {
           {loading ? 'Refreshing...' : 'Refresh'}
         </button>
       </div>
+
+      {pendingQualificationsCount > 0 && (
+        <div
+          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          role="status"
+        >
+          Your {pendingQualificationsCount} requested qualification
+          {pendingQualificationsCount === 1 ? ' is' : 's are'} pending Admin approval. Course authoring and assignment for pending skills unlock after approval.
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
         {tabs.map((tab) => (
@@ -670,9 +706,16 @@ export function TrainerWorkspacePage() {
                   key={q.skill_id}
                   className="rounded-xl border border-slate-200 bg-slate-50/70 p-4"
                 >
-                  <p className="text-sm font-semibold text-slate-900">
-                    {q.skill_name}
-                  </p>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-900">
+                      {q.skill_name}
+                    </p>
+                    <span
+                      className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold capitalize ${APPROVAL_STYLES[q.status]}`}
+                    >
+                      {q.status}
+                    </span>
+                  </div>
                   <span
                     className={`mt-2 inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${QUAL_LEVEL_STYLES[q.proficiency]}`}
                   >
@@ -681,6 +724,16 @@ export function TrainerWorkspacePage() {
                   <p className="mt-2 text-xs text-slate-500 tabular-nums">
                     {q.years_experience} yr{q.years_experience === 1 ? '' : 's'} experience
                   </p>
+                  {q.status === 'pending' && (
+                    <p className="mt-2 text-xs font-medium text-amber-800">
+                      Waiting for Admin approval
+                    </p>
+                  )}
+                  {q.status === 'rejected' && (
+                    <p className="mt-2 rounded border border-rose-200 bg-rose-50 px-2 py-1 text-xs text-rose-800">
+                      Review note: {q.review_note ?? 'Rejected'}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>
@@ -701,7 +754,7 @@ export function TrainerWorkspacePage() {
             </div>
             <button
               type="button"
-              disabled={qualifications.length === 0}
+              disabled={approvedQualifications.length === 0}
               onClick={openNewCourseForm}
               className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -709,7 +762,13 @@ export function TrainerWorkspacePage() {
             </button>
           </div>
 
-          {showCourseForm && (
+          {approvedQualifications.length === 0 && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              No approved qualifications yet. Contact Admin.
+            </div>
+          )}
+
+          {showCourseForm && approvedQualifications.length > 0 && (
             <form
               onSubmit={handleCourseSubmit}
               className="space-y-4 rounded-xl border border-indigo-200 bg-white p-6 shadow-sm"
@@ -769,7 +828,7 @@ export function TrainerWorkspacePage() {
                     }
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                   >
-                    {qualifications.map((q) => (
+                    {approvedQualifications.map((q) => (
                       <option key={q.skill_id} value={q.skill_id}>
                         {q.skill_name} (max: {q.proficiency})
                       </option>

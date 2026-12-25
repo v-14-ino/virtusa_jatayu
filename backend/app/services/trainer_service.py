@@ -12,6 +12,7 @@ from app.models import (
     Role,
     RoleSkill,
     Skill,
+    TrainerProfile,
     TrainerQualification,
     User,
 )
@@ -27,13 +28,39 @@ class GovernanceError(Exception):
         self.status = status
 
 
-def _get_trainer_qual_map(user_id: int) -> dict[int, TrainerQualification]:
-    rows = db.session.scalars(
+def _serialize_qualification(row: TrainerQualification) -> dict[str, Any]:
+    return {
+        "skill_id": row.skill_id,
+        "skill_name": row.skill.skill_name,
+        "proficiency": row.proficiency,
+        "years_experience": row.years_experience,
+        "status": row.status,
+        "review_note": row.review_note,
+    }
+
+
+def _get_trainer_qual_map(
+    user_id: int, approved_only: bool = False
+) -> dict[int, TrainerQualification]:
+    stmt = (
         select(TrainerQualification)
         .where(TrainerQualification.user_id == user_id)
         .options(selectinload(TrainerQualification.skill))
-    ).all()
+    )
+    if approved_only:
+        stmt = stmt.where(TrainerQualification.status == "approved")
+    rows = db.session.scalars(stmt).all()
     return {row.skill_id: row for row in rows}
+
+
+def get_trainer_profile_payload(user_id: int) -> dict[str, Any]:
+    profile = db.session.get(TrainerProfile, user_id)
+    quals = list_qualifications(user_id)
+    return {
+        "specialization": profile.specialization if profile else None,
+        "experience_years": profile.experience_years if profile else 0,
+        "qualifications": quals,
+    }
 
 
 def _serialize_trainer_course(course: Course) -> dict[str, Any]:
@@ -61,19 +88,11 @@ def list_qualifications(user_id: int) -> list[dict[str, Any]]:
         .options(selectinload(TrainerQualification.skill))
         .order_by(TrainerQualification.skill_id)
     ).all()
-    return [
-        {
-            "skill_id": r.skill_id,
-            "skill_name": r.skill.skill_name,
-            "proficiency": r.proficiency,
-            "years_experience": r.years_experience,
-        }
-        for r in rows
-    ]
+    return [_serialize_qualification(r) for r in rows]
 
 
 def list_assignable_courses(user_id: int) -> list[dict[str, Any]]:
-    qual_ids = set(_get_trainer_qual_map(user_id).keys())
+    qual_ids = set(_get_trainer_qual_map(user_id, approved_only=True).keys())
     if not qual_ids:
         return []
     rows = db.session.scalars(
@@ -123,6 +142,12 @@ def _validate_trainer_skill_and_level(
         raise GovernanceError(
             "FORBIDDEN",
             f"Trainer is not qualified for skill '{skill.skill_name}'.",
+            403,
+        )
+    if qual.status != "approved":
+        raise GovernanceError(
+            "FORBIDDEN",
+            "Trainer qualification is not approved for this skill.",
             403,
         )
 
@@ -301,10 +326,17 @@ def assign_course_to_learner(
         raise GovernanceError("BAD_REQUEST", "Course is not available.", 400)
 
     qual_map = _get_trainer_qual_map(actor_user_id)
-    if course.skill_id not in qual_map:
+    qual = qual_map.get(course.skill_id)
+    if qual is None:
         raise GovernanceError(
             "FORBIDDEN",
             f"Trainer is not qualified to assign courses for '{course.skill.skill_name}'.",
+            403,
+        )
+    if qual.status != "approved":
+        raise GovernanceError(
+            "FORBIDDEN",
+            "Trainer qualification is not approved for this skill.",
             403,
         )
 

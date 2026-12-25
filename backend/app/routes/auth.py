@@ -6,6 +6,7 @@ from app.services.auth_service import (
     authenticate_user,
     get_current_user_payload,
     register_learner_user,
+    register_trainer_user,
 )
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
@@ -20,12 +21,30 @@ def register():
     payload = request.get_json(silent=True) or {}
     parsed = RegisterRequest.model_validate(payload)
 
-    if parsed.role.lower() != "learner":
+    role = parsed.role.lower()
+    if role not in ("learner", "trainer"):
         return _error(
             "BAD_REQUEST",
-            "Self-registration is only allowed for the 'learner' role.",
+            "Self-registration is allowed only for learner or trainer.",
             400,
         )
+
+    if role == "trainer":
+        assert parsed.trainer_profile is not None
+        assert parsed.requested_qualifications is not None
+        result, err_code, err_message = register_trainer_user(
+            full_name=parsed.full_name,
+            email=parsed.email,
+            password=parsed.password,
+            trainer_profile=parsed.trainer_profile.model_dump(),
+            requested_qualifications=[
+                q.model_dump() for q in parsed.requested_qualifications
+            ],
+        )
+        if err_message is not None:
+            status = 409 if err_code == "CONFLICT" else 400
+            return _error(err_code or "BAD_REQUEST", err_message, status)
+        return jsonify(result), 201
 
     result, err_message = register_learner_user(
         full_name=parsed.full_name,

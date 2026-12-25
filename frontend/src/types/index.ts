@@ -184,15 +184,29 @@ export interface AuthUser {
   created_at: string | null;
 }
 
+export interface TrainerProfile {
+  specialization: string;
+  experience_years: number;
+}
+
+export interface RequestedQualificationInput {
+  skill_id: number;
+  proficiency?: Proficiency;
+  years_experience?: number;
+}
+
 export interface AuthResponse {
   token: string;
   user: AuthUser;
   learner_id: number | null;
+  trainer_profile?: TrainerProfile | null;
+  pending_qualifications_count?: number;
 }
 
 export interface MeResponse {
   user: AuthUser;
   learner_id: number | null;
+  trainer_profile?: TrainerProfile | null;
 }
 
 export interface LoginPayload {
@@ -204,6 +218,9 @@ export interface RegisterPayload {
   full_name: string;
   email: string;
   password: string;
+  role?: 'learner' | 'trainer';
+  trainer_profile?: TrainerProfile;
+  requested_qualifications?: RequestedQualificationInput[];
 }
 
 export interface RoadmapStep {
@@ -230,11 +247,26 @@ export interface RoadmapResponse {
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
 
+export type QualificationStatus = 'pending' | 'approved' | 'rejected';
+
 export interface TrainerQualification {
   skill_id: number;
   skill_name: string;
   proficiency: Proficiency;
   years_experience: number;
+  status: QualificationStatus;
+  review_note: string | null;
+}
+
+export interface TrainerProfileResponse {
+  specialization: string | null;
+  experience_years: number;
+  qualifications: TrainerQualification[];
+}
+
+export interface TrainerQualificationDecisionPayload {
+  decision: 'approve' | 'reject';
+  note?: string;
 }
 
 export interface TrainerCourse {
@@ -325,6 +357,8 @@ export interface AdminTrainer {
   email: string;
   role?: UserRole;
   is_active: boolean;
+  specialization: string | null;
+  experience_years: number;
   created_at: string | null;
   qualifications: TrainerQualification[];
 }
@@ -369,12 +403,16 @@ export interface AdminTrainerCreatePayload {
   full_name: string;
   email: string;
   password: string;
+  specialization?: string;
+  experience_years?: number;
   qualifications: AdminQualificationInput[];
 }
 
 export interface AdminTrainerUpdatePayload {
   full_name?: string;
   email?: string;
+  specialization?: string;
+  experience_years?: number;
   is_active?: boolean;
   qualifications?: AdminQualificationInput[];
 }

@@ -8,12 +8,14 @@ from app.schemas import (
     AdminTrainerUpdate,
     CourseApprovalRequest,
     CourseVisibilityRequest,
+    TrainerQualificationDecisionRequest,
 )
 from app.security import admin_only
 from app.services.admin_service import (
     create_admin_learner,
     create_trainer,
     decide_course_approval,
+    decide_trainer_qualification,
     get_overview,
     list_admin_courses,
     list_admin_learners,
@@ -66,6 +68,21 @@ def put_trainer(user_id: int):
     try:
         result = update_trainer(
             actor_id, user_id, parsed.model_dump(exclude_unset=True)
+        )
+    except GovernanceError as exc:
+        return _error(exc.code, exc.message, exc.status)
+    return jsonify(result), 200
+
+
+@admin_bp.put("/trainers/<int:user_id>/qualifications/<int:skill_id>")
+@admin_only
+def put_trainer_qualification_decision(user_id: int, skill_id: int):
+    actor_id = int(get_jwt_identity())
+    payload = request.get_json(silent=True) or {}
+    parsed = TrainerQualificationDecisionRequest.model_validate(payload)
+    try:
+        result = decide_trainer_qualification(
+            actor_id, user_id, skill_id, parsed.decision, parsed.note
         )
     except GovernanceError as exc:
         return _error(exc.code, exc.message, exc.status)

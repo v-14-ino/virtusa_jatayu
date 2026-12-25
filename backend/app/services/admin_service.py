@@ -12,6 +12,7 @@ from app.models import (
     Learner,
     Role,
     Skill,
+    TrainerProfile,
     TrainerQualification,
     User,
 )
@@ -33,21 +34,30 @@ def _serialize_audit_entry(entry: AuditLog) -> dict[str, Any]:
     }
 
 
+def _serialize_trainer_qual(q: TrainerQualification) -> dict[str, Any]:
+    return {
+        "skill_id": q.skill_id,
+        "skill_name": q.skill.skill_name,
+        "proficiency": q.proficiency,
+        "years_experience": q.years_experience,
+        "status": q.status,
+        "review_note": q.review_note,
+    }
+
+
 def _serialize_trainer(user: User) -> dict[str, Any]:
+    profile = user.trainer_profile
     return {
         "user_id": user.user_id,
         "full_name": user.full_name,
         "email": user.email,
         "role": user.role,
         "is_active": user.is_active,
+        "specialization": profile.specialization if profile else None,
+        "experience_years": profile.experience_years if profile else 0,
         "created_at": user.created_at.isoformat() if user.created_at else None,
         "qualifications": [
-            {
-                "skill_id": q.skill_id,
-                "skill_name": q.skill.skill_name,
-                "proficiency": q.proficiency,
-                "years_experience": q.years_experience,
-            }
+            _serialize_trainer_qual(q)
             for q in sorted(user.qualifications, key=lambda item: item.skill_id)
         ],
     }
@@ -205,9 +215,10 @@ def list_trainers() -> list[dict[str, Any]]:
         select(User)
         .where(User.role == "trainer")
         .options(
+            selectinload(User.trainer_profile),
             selectinload(User.qualifications).selectinload(
                 TrainerQualification.skill
-            )
+            ),
         )
         .order_by(User.user_id)
     ).all()
@@ -224,6 +235,10 @@ def create_trainer(
         )
 
     quals = _validate_qualifications(payload.get("qualifications", []))
+    specialization = payload.get("specialization") or "General Instructor"
+    experience_years = payload.get("experience_years")
+    resolved_exp = 0 if experience_years is None else int(experience_years)
+
     trainer = User(
         full_name=payload["full_name"],
         email=email,
@@ -234,6 +249,14 @@ def create_trainer(
     db.session.add(trainer)
     db.session.flush()
 
+    db.session.add(
+        TrainerProfile(
+            user_id=trainer.user_id,
+            specialization=specialization,
+            experience_years=resolved_exp,
+        )
+    )
+
     for q in quals:
         db.session.add(
             TrainerQualification(
@@ -241,6 +264,8 @@ def create_trainer(
                 skill_id=q["skill_id"],
                 proficiency=q["proficiency"],
                 years_experience=q.get("years_experience", 0),
+                status="approved",
+                review_note=None,
             )
         )
 
@@ -249,7 +274,7 @@ def create_trainer(
         action="trainer.create",
         entity_type="user",
         entity_id=trainer.user_id,
-        details=f"Created trainer '{trainer.email}' with {len(quals)} qualification(s)",
+        details=f"Created trainer '{trainer.email}' ({specialization}, {resolved_exp} yrs) with {len(quals)} qualification(s)",
     )
     db.session.commit()
 
@@ -257,9 +282,10 @@ def create_trainer(
         select(User)
         .where(User.user_id == trainer.user_id)
         .options(
+            selectinload(User.trainer_profile),
             selectinload(User.qualifications).selectinload(
                 TrainerQualification.skill
-            )
+            ),
         )
     )
     assert refreshed is not None
@@ -273,9 +299,10 @@ def update_trainer(
         select(User)
         .where(User.user_id == user_id, User.role == "trainer")
         .options(
+            selectinload(User.trainer_profile),
             selectinload(User.qualifications).selectinload(
                 TrainerQualification.skill
-            )
+            ),
         )
     )
     if trainer is None:
@@ -300,6 +327,25 @@ def update_trainer(
     if payload.get("is_active") is not None:
         trainer.is_active = payload["is_active"]
         changes.append(f"is_active={trainer.is_active}")
+
+    spec_in = payload.get("specialization")
+    exp_in = payload.get("experience_years")
+    if spec_in is not None or exp_in is not None:
+        if trainer.trainer_profile is None:
+            trainer.trainer_profile = TrainerProfile(
+                user_id=trainer.user_id,
+                specialization=spec_in or "General Instructor",
+                experience_years=0 if exp_in is None else int(exp_in),
+            )
+            changes.append("trainer_profile_created")
+        else:
+            if spec_in is not None:
+                trainer.trainer_profile.specialization = spec_in
+                changes.append("specialization")
+            if exp_in is not None:
+                trainer.trainer_profile.experience_years = int(exp_in)
+                changes.append(f"experience_years={int(exp_in)}")
+
     if payload.get("qualifications") is not None:
         quals = _validate_qualifications(payload["qualifications"])
         for existing in list(trainer.qualifications):
@@ -312,6 +358,8 @@ def update_trainer(
                     skill_id=q["skill_id"],
                     proficiency=q["proficiency"],
                     years_experience=q.get("years_experience", 0),
+                    status="approved",
+                    review_note=None,
                 )
             )
         changes.append(f"qualifications={len(quals)}")
@@ -329,13 +377,70 @@ def update_trainer(
         select(User)
         .where(User.user_id == user_id)
         .options(
+            selectinload(User.trainer_profile),
             selectinload(User.qualifications).selectinload(
                 TrainerQualification.skill
-            )
+            ),
         )
     )
     assert refreshed is not None
     return _serialize_trainer(refreshed)
+
+
+def decide_trainer_qualification(
+    actor_user_id: int,
+    user_id: int,
+    skill_id: int,
+    decision: str,
+    note: str | None = None,
+) -> dict[str, Any]:
+    qual = db.session.scalar(
+        select(TrainerQualification)
+        .where(
+            TrainerQualification.user_id == user_id,
+            TrainerQualification.skill_id == skill_id,
+        )
+        .options(
+            selectinload(TrainerQualification.user),
+            selectinload(TrainerQualification.skill),
+        )
+    )
+    if qual is None or qual.user is None or qual.user.role != "trainer":
+        raise GovernanceError(
+            "NOT_FOUND",
+            f"Qualification for trainer {user_id} and skill {skill_id} not found.",
+            404,
+        )
+
+    if decision == "approve":
+        qual.status = "approved"
+        qual.review_note = None
+        action_name = "trainer.qualification.approve"
+        details = (
+            f"Approved qualification '{qual.skill.skill_name}' "
+            f"for trainer '{qual.user.email}'"
+        )
+    elif decision == "reject":
+        final_note = note or "Rejected"
+        qual.status = "rejected"
+        qual.review_note = final_note
+        action_name = "trainer.qualification.reject"
+        details = (
+            f"Rejected qualification '{qual.skill.skill_name}' "
+            f"for trainer '{qual.user.email}': {final_note}"
+        )
+    else:
+        raise GovernanceError("BAD_REQUEST", "Invalid decision.", 400)
+
+    log_action(
+        actor_user_id=actor_user_id,
+        action=action_name,
+        entity_type="trainer_qualification",
+        entity_id=qual.id,
+        details=details,
+    )
+    db.session.commit()
+    return _serialize_trainer_qual(qual)
 
 
 def list_admin_learners() -> list[dict[str, Any]]:

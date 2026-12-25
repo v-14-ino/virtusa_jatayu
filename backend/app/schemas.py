@@ -103,11 +103,32 @@ class ResolveRoleResponse(BaseModel):
     role: RoleSummaryResponse
 
 
+class TrainerProfileInput(BaseModel):
+    specialization: str = Field(min_length=2, max_length=120)
+    experience_years: int = Field(ge=0, le=50)
+
+    @field_validator("specialization")
+    @classmethod
+    def strip_specialization(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("specialization must be at least 2 characters.")
+        return cleaned
+
+
+class RequestedQualificationInput(BaseModel):
+    skill_id: int = Field(gt=0)
+    proficiency: ProficiencyLevel = "Intermediate"
+    years_experience: Optional[int] = Field(default=None, ge=0, le=50)
+
+
 class RegisterRequest(BaseModel):
     full_name: str = Field(min_length=1, max_length=100)
     email: str = Field(min_length=3, max_length=150)
     password: str = Field(min_length=6, max_length=128)
     role: str = Field(default="learner")
+    trainer_profile: Optional[TrainerProfileInput] = None
+    requested_qualifications: Optional[list[RequestedQualificationInput]] = None
 
     @field_validator("full_name", "email", "role")
     @classmethod
@@ -123,6 +144,26 @@ class RegisterRequest(BaseModel):
         if "@" not in value:
             raise ValueError("Email must contain '@'.")
         return value.lower()
+
+    @model_validator(mode="after")
+    def validate_trainer_registration(self) -> "RegisterRequest":
+        if self.role.lower() != "trainer":
+            return self
+        if len(self.password) < 8:
+            raise ValueError("Trainer password must be at least 8 characters.")
+        if self.trainer_profile is None:
+            raise ValueError("trainer_profile is required for trainer registration.")
+        quals = self.requested_qualifications or []
+        if len(quals) < 1 or len(quals) > 10:
+            raise ValueError(
+                "requested_qualifications must contain between 1 and 10 skills."
+            )
+        seen: set[int] = set()
+        for q in quals:
+            if q.skill_id in seen:
+                raise ValueError("Duplicate skill_id in requested_qualifications.")
+            seen.add(q.skill_id)
+        return self
 
 
 class LoginRequest(BaseModel):
@@ -171,6 +212,8 @@ class AdminTrainerCreate(BaseModel):
     full_name: str = Field(min_length=1, max_length=100)
     email: str = Field(min_length=3, max_length=150)
     password: str = Field(min_length=8, max_length=128)
+    specialization: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    experience_years: Optional[int] = Field(default=None, ge=0, le=50)
     qualifications: list[QualificationInput] = Field(default_factory=list)
 
     @field_validator("full_name", "email")
@@ -179,6 +222,16 @@ class AdminTrainerCreate(BaseModel):
         cleaned = value.strip()
         if not cleaned:
             raise ValueError("Field must not be blank.")
+        return cleaned
+
+    @field_validator("specialization")
+    @classmethod
+    def strip_trainer_spec(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("specialization must be at least 2 characters.")
         return cleaned
 
     @field_validator("email")
@@ -192,6 +245,8 @@ class AdminTrainerCreate(BaseModel):
 class AdminTrainerUpdate(BaseModel):
     full_name: Optional[str] = Field(default=None, min_length=1, max_length=100)
     email: Optional[str] = Field(default=None, min_length=3, max_length=150)
+    specialization: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    experience_years: Optional[int] = Field(default=None, ge=0, le=50)
     is_active: Optional[bool] = None
     qualifications: Optional[list[QualificationInput]] = None
 
@@ -205,6 +260,16 @@ class AdminTrainerUpdate(BaseModel):
             raise ValueError("Field must not be blank.")
         return cleaned
 
+    @field_validator("specialization")
+    @classmethod
+    def strip_optional_spec(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("specialization must be at least 2 characters.")
+        return cleaned
+
     @field_validator("email")
     @classmethod
     def lower_optional_email(cls, value: Optional[str]) -> Optional[str]:
@@ -213,6 +278,19 @@ class AdminTrainerUpdate(BaseModel):
         if "@" not in value:
             raise ValueError("Email must contain '@'.")
         return value.lower()
+
+
+class TrainerQualificationDecisionRequest(BaseModel):
+    decision: Literal["approve", "reject"]
+    note: Optional[str] = Field(default=None, max_length=255)
+
+    @field_validator("note")
+    @classmethod
+    def strip_qual_note(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
 
 
 class AdminLearnerCreate(BaseModel):

@@ -14,6 +14,7 @@ from app.models import (
     RoleAlias,
     RoleSkill,
     Skill,
+    TrainerProfile,
     TrainerQualification,
     User,
 )
@@ -90,6 +91,14 @@ def _ensure_postgres_columns() -> None:
             "ALTER TABLE enrollments "
             "ADD COLUMN IF NOT EXISTS assigned_at TIMESTAMP WITH TIME ZONE"
         ),
+        (
+            "ALTER TABLE trainer_qualifications "
+            "ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'approved'"
+        ),
+        (
+            "ALTER TABLE trainer_qualifications "
+            "ADD COLUMN IF NOT EXISTS review_note VARCHAR(255)"
+        ),
     ]
     for stmt in statements:
         db.session.execute(text(stmt))
@@ -140,6 +149,8 @@ def _seed_default_trainer_quals(trainer_user: User) -> bool:
                 skill_id=skill.skill_id,
                 proficiency=proficiency,
                 years_experience=years,
+                status="approved",
+                review_note=None,
             )
         )
         added = True
@@ -167,6 +178,16 @@ def _seed_users_and_links() -> bool:
             changed = True
 
         if spec["email"] == "trainer@smartlms.local":
+            existing_profile = db.session.get(TrainerProfile, existing_user.user_id)
+            if existing_profile is None:
+                db.session.add(
+                    TrainerProfile(
+                        user_id=existing_user.user_id,
+                        specialization="Data Analytics Trainer",
+                        experience_years=5,
+                    )
+                )
+                changed = True
             if created_now:
                 if _seed_default_trainer_quals(existing_user):
                     changed = True

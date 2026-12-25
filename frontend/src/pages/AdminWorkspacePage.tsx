@@ -14,6 +14,7 @@ import {
   setCourseVisibilityApi,
   updateAdminLearnerApi,
   updateAdminTrainerApi,
+  updateTrainerQualificationApi,
 } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import type {
@@ -78,8 +79,14 @@ export function AdminWorkspacePage() {
   const [trName, setTrName] = useState('');
   const [trEmail, setTrEmail] = useState('');
   const [trPassword, setTrPassword] = useState('');
+  const [trSpecialization, setTrSpecialization] = useState('');
+  const [trExperienceYears, setTrExperienceYears] = useState('0');
   const [trActive, setTrActive] = useState(true);
   const [trQuals, setTrQuals] = useState<AdminQualificationInput[]>([]);
+
+  // Inline qualification rejection state
+  const [rejectingQualKey, setRejectingQualKey] = useState<string | null>(null);
+  const [qualRejectNote, setQualRejectNote] = useState('');
 
   // Learner form state
   const [showLearnerForm, setShowLearnerForm] = useState(false);
@@ -160,6 +167,8 @@ export function AdminWorkspacePage() {
     setTrName('');
     setTrEmail('');
     setTrPassword('');
+    setTrSpecialization('');
+    setTrExperienceYears('0');
     setTrActive(true);
     setTrQuals(
       skills.length > 0
@@ -176,6 +185,8 @@ export function AdminWorkspacePage() {
     setTrName(trainer.full_name);
     setTrEmail(trainer.email);
     setTrPassword('');
+    setTrSpecialization(trainer.specialization ?? '');
+    setTrExperienceYears(String(trainer.experience_years ?? 0));
     setTrActive(trainer.is_active);
     setTrQuals(
       trainer.qualifications.map((q) => ({
@@ -208,12 +219,24 @@ export function AdminWorkspacePage() {
     e.preventDefault();
     setError(null);
     setNotice(null);
+    const expYears = Number(trExperienceYears);
+    const trimmedSpec = trSpecialization.trim();
+    if (!Number.isInteger(expYears) || expYears < 0 || expYears > 50) {
+      setError('Experience years must be an integer between 0 and 50.');
+      return;
+    }
+    if (trimmedSpec.length > 0 && trimmedSpec.length < 2) {
+      setError('Specialization must be at least 2 characters.');
+      return;
+    }
     setBusyKey('trainer-form');
     try {
       if (editingTrainer) {
         await updateAdminTrainerApi(editingTrainer.user_id, {
           full_name: trName.trim(),
           email: trEmail.trim().toLowerCase(),
+          specialization: trimmedSpec || undefined,
+          experience_years: expYears,
           is_active: trActive,
           qualifications: trQuals,
         });
@@ -223,6 +246,8 @@ export function AdminWorkspacePage() {
           full_name: trName.trim(),
           email: trEmail.trim().toLowerCase(),
           password: trPassword,
+          specialization: trimmedSpec || undefined,
+          experience_years: expYears,
           qualifications: trQuals,
         });
         setNotice(`Created trainer "${trEmail.trim().toLowerCase()}".`);
@@ -246,6 +271,37 @@ export function AdminWorkspacePage() {
       await updateAdminTrainerApi(trainer.user_id, { is_active: nextActive });
       setNotice(
         `Trainer "${trainer.email}" ${nextActive ? 'activated' : 'deactivated'}.`
+      );
+      await Promise.all([loadTrainers(), loadOverview(), loadAudit()]);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleDecideTrainerQualification = async (
+    trainer: AdminTrainer,
+    skillId: number,
+    skillName: string,
+    decision: 'approve' | 'reject',
+    note?: string
+  ) => {
+    const key = `qual-${trainer.user_id}-${skillId}`;
+    setError(null);
+    setNotice(null);
+    setBusyKey(key);
+    try {
+      await updateTrainerQualificationApi(trainer.user_id, skillId, {
+        decision,
+        note: note?.trim() || undefined,
+      });
+      setRejectingQualKey(null);
+      setQualRejectNote('');
+      setNotice(
+        decision === 'approve'
+          ? `Approved "${skillName}" for ${trainer.full_name}.`
+          : `Rejected "${skillName}" for ${trainer.full_name}.`
       );
       await Promise.all([loadTrainers(), loadOverview(), loadAudit()]);
     } catch (err) {
@@ -629,6 +685,32 @@ export function AdminWorkspacePage() {
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                   />
                 </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Specialization
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    placeholder="e.g., Data Analytics Trainer"
+                    value={trSpecialization}
+                    onChange={(e) => setTrSpecialization(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Experience (years, 0–50)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={50}
+                    value={trExperienceYears}
+                    onChange={(e) => setTrExperienceYears(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  />
+                </div>
                 {!editingTrainer ? (
                   <div>
                     <label className="block text-xs font-medium text-slate-700">
@@ -757,72 +839,191 @@ export function AdminWorkspacePage() {
               <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
-                    <th className="px-5 py-3 font-semibold">Name</th>
-                    <th className="px-5 py-3 font-semibold">Email</th>
+                    <th className="px-5 py-3 font-semibold">Trainer</th>
+                    <th className="px-5 py-3 font-semibold">Specialization / Exp</th>
                     <th className="px-5 py-3 font-semibold">Status</th>
                     <th className="px-5 py-3 font-semibold">Qualifications</th>
                     <th className="px-5 py-3 font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {trainers.map((t) => (
-                    <tr key={t.user_id} className="hover:bg-slate-50/60">
-                      <td className="px-5 py-3.5 font-semibold text-slate-900">
-                        {t.full_name}
-                      </td>
-                      <td className="px-5 py-3.5 text-slate-600">{t.email}</td>
-                      <td className="px-5 py-3.5">
-                        <span
-                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                            t.is_active
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                              : 'border-slate-200 bg-slate-100 text-slate-600'
-                          }`}
-                        >
-                          {t.is_active ? 'Active' : 'Inactive'}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <div className="flex flex-wrap gap-1">
-                          {t.qualifications.length === 0 ? (
-                            <span className="text-xs text-slate-400">None</span>
-                          ) : (
-                            t.qualifications.map((q) => (
-                              <span
-                                key={q.skill_id}
-                                className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-800"
-                              >
-                                {q.skill_name} · {q.proficiency}
-                              </span>
-                            ))
+                  {trainers.map((t) => {
+                    const pendingCount = t.qualifications.filter(
+                      (q) => q.status === 'pending'
+                    ).length;
+                    return (
+                      <tr key={t.user_id} className="align-top hover:bg-slate-50/60">
+                        <td className="px-5 py-3.5">
+                          <div className="font-semibold text-slate-900">
+                            {t.full_name}
+                          </div>
+                          <div className="text-xs text-slate-500">{t.email}</div>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <div className="text-sm font-medium text-slate-800">
+                            {t.specialization ?? 'General Instructor'}
+                          </div>
+                          <div className="text-xs text-slate-500 tabular-nums">
+                            {t.experience_years ?? 0} yr
+                            {t.experience_years === 1 ? '' : 's'} experience
+                          </div>
+                          {pendingCount > 0 && (
+                            <span className="mt-1 inline-flex rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                              {pendingCount} pending
+                            </span>
                           )}
-                        </div>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openEditTrainer(t)}
-                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyKey === `tr-${t.user_id}`}
-                            onClick={() => void handleToggleTrainerActive(t)}
-                            className={`rounded-lg border px-2.5 py-1 text-xs font-semibold disabled:opacity-50 ${
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <span
+                            className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                               t.is_active
-                                ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
-                                : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                : 'border-slate-200 bg-slate-100 text-slate-600'
                             }`}
                           >
-                            {t.is_active ? 'Deactivate' : 'Activate'}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                            {t.is_active ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <div className="space-y-1.5">
+                            {t.qualifications.length === 0 ? (
+                              <span className="text-xs text-slate-400">None</span>
+                            ) : (
+                              t.qualifications.map((q) => {
+                                const qKey = `qual-${t.user_id}-${q.skill_id}`;
+                                const isRejecting = rejectingQualKey === qKey;
+                                return (
+                                  <div
+                                    key={q.skill_id}
+                                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="font-semibold text-slate-900">
+                                          {q.skill_name}
+                                        </span>
+                                        <span className="text-slate-500">
+                                          {q.proficiency} · {q.years_experience}y
+                                        </span>
+                                        <span
+                                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize ${APPROVAL_BADGE[q.status]}`}
+                                        >
+                                          {q.status}
+                                        </span>
+                                      </div>
+
+                                      <div className="flex items-center gap-1">
+                                        {(q.status === 'pending' ||
+                                          q.status === 'rejected') && (
+                                          <button
+                                            type="button"
+                                            disabled={busyKey === qKey}
+                                            onClick={() =>
+                                              void handleDecideTrainerQualification(
+                                                t,
+                                                q.skill_id,
+                                                q.skill_name,
+                                                'approve'
+                                              )
+                                            }
+                                            className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                                          >
+                                            Approve
+                                          </button>
+                                        )}
+                                        {q.status === 'pending' && !isRejecting && (
+                                          <button
+                                            type="button"
+                                            disabled={busyKey === qKey}
+                                            onClick={() => {
+                                              setRejectingQualKey(qKey);
+                                              setQualRejectNote('');
+                                            }}
+                                            className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                                          >
+                                            Reject
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {q.status === 'rejected' && q.review_note && (
+                                      <p className="mt-1 text-[11px] text-rose-700">
+                                        Note: {q.review_note}
+                                      </p>
+                                    )}
+
+                                    {isRejecting && (
+                                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                        <input
+                                          type="text"
+                                          placeholder="Rejection reason..."
+                                          value={qualRejectNote}
+                                          onChange={(e) =>
+                                            setQualRejectNote(e.target.value)
+                                          }
+                                          className="flex-1 rounded border border-slate-300 px-2 py-1 text-[11px]"
+                                        />
+                                        <button
+                                          type="button"
+                                          disabled={busyKey === qKey}
+                                          onClick={() =>
+                                            void handleDecideTrainerQualification(
+                                              t,
+                                              q.skill_id,
+                                              q.skill_name,
+                                              'reject',
+                                              qualRejectNote
+                                            )
+                                          }
+                                          className="rounded bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                                        >
+                                          Confirm Reject
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setRejectingQualKey(null);
+                                            setQualRejectNote('');
+                                          }}
+                                          className="text-[11px] font-medium text-slate-500 hover:text-slate-800"
+                                        >
+                                          Cancel
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openEditTrainer(t)}
+                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyKey === `tr-${t.user_id}`}
+                              onClick={() => void handleToggleTrainerActive(t)}
+                              className={`rounded-lg border px-2.5 py-1 text-xs font-semibold disabled:opacity-50 ${
+                                t.is_active
+                                  ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                                  : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                              }`}
+                            >
+                              {t.is_active ? 'Deactivate' : 'Activate'}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

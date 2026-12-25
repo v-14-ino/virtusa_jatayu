@@ -33,7 +33,9 @@ import type {
   SkillAssignment,
   TrainerCourse,
   TrainerLearner,
+  TrainerProfileResponse,
   TrainerQualification,
+  TrainerQualificationDecisionPayload,
   UpdateEnrollmentPayload,
 } from '../types';
 
@@ -236,6 +238,13 @@ export async function downloadReportPdfApi(learnerId: number): Promise<Blob> {
   return res.data;
 }
 
+export async function getTrainerProfileApi(): Promise<TrainerProfileResponse> {
+  const { data } = await apiClient.get<TrainerProfileResponse>(
+    '/api/trainer/profile'
+  );
+  return data;
+}
+
 export async function getTrainerQualificationsApi(): Promise<
   TrainerQualification[]
 > {
@@ -325,6 +334,18 @@ export async function updateAdminTrainerApi(
 ): Promise<AdminTrainer> {
   const { data } = await apiClient.put<AdminTrainer>(
     `/api/admin/trainers/${userId}`,
+    payload
+  );
+  return data;
+}
+
+export async function updateTrainerQualificationApi(
+  userId: number,
+  skillId: number,
+  payload: TrainerQualificationDecisionPayload
+): Promise<TrainerQualification> {
+  const { data } = await apiClient.put<TrainerQualification>(
+    `/api/admin/trainers/${userId}/qualifications/${skillId}`,
     payload
   );
   return data;

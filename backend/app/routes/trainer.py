@@ -7,6 +7,7 @@ from app.services.trainer_service import (
     GovernanceError,
     assign_course_to_learner,
     create_trainer_course,
+    get_trainer_profile_payload,
     list_assignable_courses,
     list_learners_summary,
     list_own_courses,
@@ -19,6 +20,13 @@ trainer_bp = Blueprint("trainer", __name__, url_prefix="/api/trainer")
 
 def _error(code: str, message: str, status: int):
     return jsonify({"error": {"code": code, "message": message}}), status
+
+
+@trainer_bp.get("/profile")
+@trainer_only
+def get_profile():
+    user_id = int(get_jwt_identity())
+    return jsonify(get_trainer_profile_payload(user_id)), 200
 
 
 @trainer_bp.get("/qualifications")
