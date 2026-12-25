@@ -1,0 +1,81 @@
+from typing import Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+ProficiencyLevel = Literal["Beginner", "Intermediate", "Advanced"]
+EnrollmentStatus = Literal["Not Started", "In Progress", "Completed"]
+CourseType = Literal["core", "elective"]
+
+
+class SkillAssignmentItem(BaseModel):
+    skill_id: int = Field(gt=0)
+    proficiency: ProficiencyLevel
+
+
+class LearnerCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    email: str = Field(min_length=3, max_length=150)
+    target_role_id: Optional[int] = Field(default=None, gt=0)
+
+    @field_validator("name", "email")
+    @classmethod
+    def strip_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Field must not be blank.")
+        return cleaned
+
+    @field_validator("email")
+    @classmethod
+    def lowercase_email(cls, value: str) -> str:
+        if "@" not in value:
+            raise ValueError("Email must contain '@'.")
+        return value.lower()
+
+
+class SkillsUpdate(BaseModel):
+    skills: list[SkillAssignmentItem]
+
+
+class EnrollmentCreate(BaseModel):
+    course_id: int = Field(gt=0)
+
+
+class ProgressUpdate(BaseModel):
+    status: EnrollmentStatus
+    assessment_score: Optional[int] = Field(default=None, ge=0, le=100)
+
+
+class ResolveRoleRequest(BaseModel):
+    role_text: str = Field(min_length=1, max_length=150)
+    dry_run: bool = True
+
+    @field_validator("role_text")
+    @classmethod
+    def strip_role_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("role_text must not be blank.")
+        return cleaned
+
+
+class RoleRequiredSkillResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    skill_id: int
+    skill_name: str
+    required_proficiency: ProficiencyLevel
+
+
+class RoleSummaryResponse(BaseModel):
+    role_id: Optional[int] = None
+    role_name: str
+    category: Optional[str] = None
+    is_custom: bool = False
+    required_skills: list[RoleRequiredSkillResponse]
+
+
+class ResolveRoleResponse(BaseModel):
+    match_type: Literal["exact", "alias", "fuzzy", "inferred", "unknown"]
+    confidence: float
+    role: RoleSummaryResponse
