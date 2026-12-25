@@ -205,3 +205,25 @@ export interface RegisterPayload {
   email: string;
   password: string;
 }
+
+export interface RoadmapStep {
+  step: number;
+  skill_id: number;
+  skill_name: string;
+  course_id: number;
+  title: string;
+  level: Proficiency;
+  duration_hours: number;
+  status: EnrollmentStatus;
+  reason: string;
+  prerequisite_for: string[];
+}
+
+export interface RoadmapResponse {
+  learner_id: number;
+  target_role: string;
+  total_hours: number;
+  estimated_weeks: number;
+  steps: RoadmapStep[];
+  skipped_completed_skills: string[];
+}

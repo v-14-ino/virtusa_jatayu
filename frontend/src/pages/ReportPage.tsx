@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { getRoadmapApi } from '../api/client';
 import { useLearner } from '../context/LearnerContext';
 import { ProgressBar } from '../components/ProgressBar';
 import { SkillTag } from '../components/SkillTag';
-import type { Enrollment, EnrollmentStatus } from '../types';
+import type { Enrollment, EnrollmentStatus, RoadmapStep } from '../types';
 
 const STATUS_OPTIONS: EnrollmentStatus[] = [
   'Not Started',
@@ -29,6 +30,27 @@ export function ReportPage() {
 
   const [drafts, setDrafts] = useState<Record<number, DraftRow>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [roadmapPreview, setRoadmapPreview] = useState<RoadmapStep[]>([]);
+
+  useEffect(() => {
+    const learnerId = report?.learner.learner_id;
+    const roleId = report?.learner.target_role_id;
+    if (!learnerId || roleId === null || roleId === undefined) {
+      setRoadmapPreview([]);
+      return;
+    }
+    let active = true;
+    getRoadmapApi(learnerId)
+      .then((res) => {
+        if (active) setRoadmapPreview(res.steps.slice(0, 3));
+      })
+      .catch(() => {
+        if (active) setRoadmapPreview([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [report?.learner.learner_id, report?.learner.target_role_id, report?.generated_at]);
 
   useEffect(() => {
     if (!report) return;
@@ -305,6 +327,19 @@ export function ReportPage() {
             Go to Profile &rarr;
           </Link>
         </div>
+      ) : report.learner.target_role_id === null ||
+        !report.learner.target_role ? (
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
+          <p className="text-base font-semibold text-slate-800">
+            No target role selected. Choose one on Profile to see gaps and progress.
+          </p>
+          <Link
+            to="/"
+            className="mt-4 inline-flex items-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          >
+            Go to Profile &rarr;
+          </Link>
+        </div>
       ) : (
         <>
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -423,6 +458,42 @@ export function ReportPage() {
               'No additional or elective enrollments yet.'
             )}
           </section>
+
+          {roadmapPreview.length > 0 && (
+            <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-base font-semibold text-slate-900">
+                  Roadmap Preview
+                </h3>
+                <Link
+                  to="/roadmap"
+                  className="text-xs font-semibold text-indigo-600 hover:underline"
+                >
+                  View full roadmap &rarr;
+                </Link>
+              </div>
+              <ol className="mt-3 space-y-2">
+                {roadmapPreview.map((step) => (
+                  <li
+                    key={step.course_id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700 tabular-nums">
+                        {step.step}
+                      </span>
+                      <span className="font-medium text-slate-900">
+                        {step.title}
+                      </span>
+                    </div>
+                    <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-600 border border-slate-200">
+                      {step.status}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
 
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <h3 className="text-base font-semibold text-slate-900">

@@ -13,6 +13,7 @@ import type {
   MeResponse,
   RecommendationResponse,
   RegisterPayload,
+  RoadmapResponse,
   Role,
   RoleResolveResult,
   Skill,
@@ -201,5 +202,12 @@ export async function fetchMeApi(): Promise<MeResponse> {
 
 export async function fetchMyLearnerApi(): Promise<Learner> {
   const { data } = await apiClient.get<Learner>('/api/learners/me');
+  return data;
+}
+
+export async function getRoadmapApi(learnerId: number): Promise<RoadmapResponse> {
+  const { data } = await apiClient.get<RoadmapResponse>(
+    `/api/learners/${learnerId}/roadmap`
+  );
   return data;
 }

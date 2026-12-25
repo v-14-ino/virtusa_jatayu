@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useLearner } from '../context/LearnerContext';
 import { CourseCard } from '../components/CourseCard';
 
 export function RecommendationsPage() {
+  const navigate = useNavigate();
   const {
     learner,
     targetRole,
@@ -47,13 +48,23 @@ export function RecommendationsPage() {
           </p>
         </div>
         {learner && (
-          <Link
-            to="/report"
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700"
-          >
-            <span>Open Report &amp; Assessments</span>
-            <span aria-hidden="true">&rarr;</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('/roadmap')}
+              className="inline-flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 transition-colors hover:bg-indigo-100"
+            >
+              <span>View Learning Roadmap</span>
+              <span aria-hidden="true">&rarr;</span>
+            </button>
+            <Link
+              to="/report"
+              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700"
+            >
+              <span>Open Report &amp; Assessments</span>
+              <span aria-hidden="true">&rarr;</span>
+            </Link>
+          </div>
         )}
       </div>
 

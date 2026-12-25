@@ -7,6 +7,7 @@ const NAV_ITEMS = [
   { to: '/', label: 'Profile' },
   { to: '/gaps', label: 'Gap Analysis' },
   { to: '/recommendations', label: 'Recommendations' },
+  { to: '/roadmap', label: 'Roadmap' },
   { to: '/report', label: 'Report' },
 ];
 

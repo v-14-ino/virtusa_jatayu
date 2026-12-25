@@ -8,6 +8,7 @@ import { LoginPage } from './pages/LoginPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { GapAnalysisPage } from './pages/GapAnalysisPage';
 import { RecommendationsPage } from './pages/RecommendationsPage';
+import { RoadmapPage } from './pages/RoadmapPage';
 import { ReportPage } from './pages/ReportPage';
 
 function PortalLayout({ children }: { children: ReactNode }) {
@@ -57,6 +58,14 @@ export function App() {
               element={
                 <PortalLayout>
                   <RecommendationsPage />
+                </PortalLayout>
+              }
+            />
+            <Route
+              path="/roadmap"
+              element={
+                <PortalLayout>
+                  <RoadmapPage />
                 </PortalLayout>
               }
             />
