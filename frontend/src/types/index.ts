@@ -435,3 +435,70 @@ export interface CourseApprovalPayload {
   decision: 'approve' | 'reject';
   note?: string;
 }
+
+export interface ExtractedResumeSkill {
+  skill_id: number;
+  skill_name: string;
+  proficiency: Proficiency;
+  confidence: number;
+  years_experience: number | null;
+  evidence: string;
+}
+
+export interface BestFitRole {
+  role_id: number;
+  role_name: string;
+  category: string | null;
+  match_percent: number;
+  matched_skills: string[];
+  missing_skills: string[];
+}
+
+export interface ResumeGapItem {
+  skill_id: number;
+  skill_name: string;
+  required_proficiency: Proficiency;
+  extracted_proficiency: string | null;
+}
+
+export interface RecommendedResumeCourse {
+  course_id: number;
+  title: string;
+  skill_name: string;
+  level: string;
+  duration_hours: number;
+}
+
+export interface ResumeAnalysisResult {
+  analysis_id?: number;
+  filename?: string | null;
+  created_at?: string | null;
+  match_score: number;
+  extracted_skills: ExtractedResumeSkill[];
+  best_fit_roles: BestFitRole[];
+  target_role: { role_id: number; role_name: string } | null;
+  gaps_for_target_role: ResumeGapItem[];
+  suggestions: string[];
+  recommended_courses: RecommendedResumeCourse[];
+}
+
+export interface LatestResumeAnalysisResponse {
+  analysis: ResumeAnalysisResult | null;
+}
+
+export interface AiChatMessage {
+  id?: number;
+  role: 'user' | 'assistant';
+  content: string;
+  created_at?: string | null;
+}
+
+export interface AiChatResponse {
+  reply: string;
+  suggested_prompts: string[];
+}
+
+export interface AiChatHistoryResponse {
+  learner_id: number;
+  messages: AiChatMessage[];
+}

@@ -11,6 +11,7 @@ import { GapAnalysisPage } from './pages/GapAnalysisPage';
 import { RecommendationsPage } from './pages/RecommendationsPage';
 import { RoadmapPage } from './pages/RoadmapPage';
 import { ReportPage } from './pages/ReportPage';
+import { AiAssistantPage } from './pages/AiAssistantPage';
 import { TrainerWorkspacePage } from './pages/TrainerWorkspacePage';
 import { AdminWorkspacePage } from './pages/AdminWorkspacePage';
 import type { UserRole } from './types';
@@ -100,6 +101,14 @@ export function App() {
                 element={
                   <PortalLayout allowedRoles={['learner']}>
                     <ReportPage />
+                  </PortalLayout>
+                }
+              />
+              <Route
+                path="/assistant"
+                element={
+                  <PortalLayout allowedRoles={['learner']}>
+                    <AiAssistantPage />
                   </PortalLayout>
                 }
               />

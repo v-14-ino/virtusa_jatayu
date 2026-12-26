@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
+  Bot,
   Briefcase,
   ExternalLink,
   FileText,
@@ -33,6 +34,7 @@ const LEARNER_NAV_ITEMS: NavItem[] = [
   { to: '/recommendations', label: 'Recommendations', icon: Sparkles },
   { to: '/roadmap', label: 'Roadmap', icon: RouteIcon },
   { to: '/report', label: 'Report', icon: FileText },
+  { to: '/assistant', label: 'AI Assistant', icon: Bot },
 ];
 
 const TRAINER_NAV_ITEMS: NavItem[] = [
@@ -67,6 +69,7 @@ const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   '/recommendations': { title: 'Recommendations', subtitle: 'Courses matched to your open gaps and growth' },
   '/roadmap': { title: 'Learning Roadmap', subtitle: 'Prerequisite-ordered path to role readiness' },
   '/report': { title: 'Progress Report', subtitle: 'Executive summary and downloadable PDF report' },
+  '/assistant': { title: 'AI Career Assistant', subtitle: 'Resume analyzer and grounded career coach' },
   '/trainer': { title: 'Trainer Workspace', subtitle: 'Learner progress, courses, and assignments' },
   '/admin': { title: 'Admin Workspace', subtitle: 'Users, course governance, and audit logs' },
 };

@@ -9,6 +9,9 @@ import type {
   AdminTrainer,
   AdminTrainerCreatePayload,
   AdminTrainerUpdatePayload,
+  AiChatHistoryResponse,
+  AiChatMessage,
+  AiChatResponse,
   ApiErrorBody,
   AssignableCourse,
   AssignmentResult,
@@ -20,12 +23,14 @@ import type {
   Enrollment,
   GapsResponse,
   HealthResponse,
+  LatestResumeAnalysisResponse,
   Learner,
   LearnerReport,
   LoginPayload,
   MeResponse,
   RecommendationResponse,
   RegisterPayload,
+  ResumeAnalysisResult,
   RoadmapResponse,
   Role,
   RoleResolveResult,
@@ -416,5 +421,66 @@ export async function getAdminAuditApi(limit = 100): Promise<AdminAuditLog[]> {
   const { data } = await apiClient.get<AdminAuditLog[]>('/api/admin/audit', {
     params: { limit },
   });
+  return data;
+}
+
+export async function analyzeResumeApi(
+  learnerId: number,
+  payload: { file?: File; text?: string }
+): Promise<ResumeAnalysisResult> {
+  const formData = new FormData();
+  formData.append('learner_id', String(learnerId));
+  if (payload.file) {
+    formData.append('file', payload.file);
+  } else if (payload.text) {
+    formData.append('text', payload.text);
+  }
+  const { data } = await apiClient.post<ResumeAnalysisResult>(
+    '/api/ai/resume/analyze',
+    formData,
+    { headers: { 'Content-Type': 'multipart/form-data' } }
+  );
+  return data;
+}
+
+export async function getLatestResumeAnalysisApi(
+  learnerId: number
+): Promise<LatestResumeAnalysisResponse> {
+  const { data } = await apiClient.get<LatestResumeAnalysisResponse>(
+    '/api/ai/resume/latest',
+    { params: { learner_id: learnerId } }
+  );
+  return data;
+}
+
+export async function sendAiChatApi(
+  learnerId: number,
+  message: string
+): Promise<AiChatResponse> {
+  const { data } = await apiClient.post<AiChatResponse>('/api/ai/chat', {
+    learner_id: learnerId,
+    message,
+  });
+  return data;
+}
+
+export async function getAiChatHistoryApi(
+  learnerId: number,
+  limit = 50
+): Promise<AiChatMessage[]> {
+  const { data } = await apiClient.get<AiChatHistoryResponse>(
+    '/api/ai/chat/history',
+    { params: { learner_id: learnerId, limit } }
+  );
+  return data.messages;
+}
+
+export async function clearAiChatHistoryApi(
+  learnerId: number
+): Promise<{ deleted: number }> {
+  const { data } = await apiClient.delete<{ deleted: number }>(
+    '/api/ai/chat/history',
+    { params: { learner_id: learnerId } }
+  );
   return data;
 }
