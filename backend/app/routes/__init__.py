@@ -1,6 +1,7 @@
 from flask import Flask
 
 from app.routes.admin import admin_bp
+from app.routes.ai import ai_bp
 from app.routes.auth import auth_bp
 from app.routes.catalog import catalog_bp
 from app.routes.learners import learners_bp
@@ -17,3 +18,4 @@ def register_blueprints(app: Flask) -> None:
     app.register_blueprint(roadmap_bp)
     app.register_blueprint(trainer_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(ai_bp)

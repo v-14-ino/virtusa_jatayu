@@ -356,3 +356,38 @@ class CourseApprovalRequest(BaseModel):
 
 class CourseVisibilityRequest(BaseModel):
     is_visible: bool
+
+
+class ResumeAnalyzeJsonRequest(BaseModel):
+    learner_id: int = Field(gt=0)
+    text: str = Field(min_length=40, max_length=200000)
+    filename: Optional[str] = Field(default=None, max_length=255)
+
+    @field_validator("text")
+    @classmethod
+    def strip_resume_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 40:
+            raise ValueError("Resume text must be at least 40 characters.")
+        return cleaned
+
+    @field_validator("filename")
+    @classmethod
+    def strip_resume_filename(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class AiChatRequest(BaseModel):
+    learner_id: int = Field(gt=0)
+    message: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("message")
+    @classmethod
+    def strip_chat_message(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("message must not be blank.")
+        return cleaned

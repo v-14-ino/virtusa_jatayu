@@ -358,3 +358,44 @@ class AuditLog(db.Model):
     )
 
     actor: Mapped[Optional["User"]] = relationship(foreign_keys=[actor_user_id])
+
+
+class ResumeAnalysis(db.Model):
+    __tablename__ = "resume_analyses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    learner_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("learners.learner_id", ondelete="CASCADE"), nullable=False
+    )
+    filename: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    match_score: Mapped[int] = mapped_column(Integer, nullable=False)
+    extracted_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    top_role: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    summary_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utc_now
+    )
+
+    learner: Mapped["Learner"] = relationship()
+
+
+class AiChatMessage(db.Model):
+    __tablename__ = "ai_chat_messages"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('user', 'assistant')",
+            name="ck_ai_chat_messages_role",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    learner_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("learners.learner_id", ondelete="CASCADE"), nullable=False
+    )
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utc_now
+    )
+
+    learner: Mapped["Learner"] = relationship()

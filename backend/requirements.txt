@@ -6,3 +6,4 @@ psycopg2-binary
 pydantic==2.*
 gunicorn
 reportlab==4.2.*
+pypdf==4.*
