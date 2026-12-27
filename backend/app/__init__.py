@@ -1,4 +1,11 @@
-from flask import Flask, jsonify
+import json
+import logging
+import sys
+import time
+import uuid
+from datetime import datetime, timezone
+
+from flask import Flask, g, jsonify, request
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import HTTPException
@@ -78,5 +85,54 @@ def create_app(config_object: type[Config] = Config) -> Flask:
         return _error_response(
             "INTERNAL_SERVER_ERROR", "An unexpected server error occurred.", 500
         )
+
+    access_logger = logging.getLogger("smartlms.access")
+    if not access_logger.handlers:
+        handler = logging.StreamHandler(sys.stdout)
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        access_logger.addHandler(handler)
+    access_logger.setLevel(logging.INFO)
+    access_logger.propagate = False
+
+    @app.before_request
+    def _attach_request_id():
+        rid = (request.headers.get("X-Request-Id") or "").strip()[:64]
+        if not rid or not all(c.isalnum() or c in "-_" for c in rid):
+            rid = uuid.uuid4().hex
+        g.request_id = rid
+        g._start_perf = time.perf_counter()
+
+    @app.after_request
+    def _log_request(response):
+        try:
+            rid = getattr(g, "request_id", uuid.uuid4().hex)
+            start_perf = getattr(g, "_start_perf", time.perf_counter())
+            dur_ms = max(0, int((time.perf_counter() - start_perf) * 1000))
+            user_id = None
+            try:
+                from flask_jwt_extended import get_jwt_identity
+
+                user_id = get_jwt_identity()
+            except Exception:
+                user_id = None
+            access_logger.info(
+                json.dumps(
+                    {
+                        "ts": datetime.now(timezone.utc).isoformat(
+                            timespec="milliseconds"
+                        ),
+                        "request_id": rid,
+                        "method": request.method,
+                        "path": request.path,
+                        "status": response.status_code,
+                        "duration_ms": dur_ms,
+                        "user_id": user_id,
+                    }
+                )
+            )
+            response.headers["X-Request-Id"] = rid
+        except Exception:
+            pass
+        return response
 
     return app
