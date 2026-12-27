@@ -1,6 +1,13 @@
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
 
 ProficiencyLevel = Literal["Beginner", "Intermediate", "Advanced"]
 EnrollmentStatus = Literal["Not Started", "In Progress", "Completed"]
@@ -391,3 +398,7 @@ class AiChatRequest(BaseModel):
         if not cleaned:
             raise ValueError("message must not be blank.")
         return cleaned
+
+
+class QuizSubmitRequest(BaseModel):
+    answers: list[StrictInt] = Field(min_length=1)
