@@ -13,6 +13,7 @@ import type {
   AiChatMessage,
   AiChatResponse,
   ApiErrorBody,
+  AssessmentAttempt,
   AssignableCourse,
   AssignmentResult,
   AuthResponse,
@@ -28,6 +29,8 @@ import type {
   LearnerReport,
   LoginPayload,
   MeResponse,
+  QuizResponse,
+  QuizSubmitResult,
   RecommendationResponse,
   RegisterPayload,
   ResumeAnalysisResult,
@@ -481,6 +484,39 @@ export async function clearAiChatHistoryApi(
   const { data } = await apiClient.delete<{ deleted: number }>(
     '/api/ai/chat/history',
     { params: { learner_id: learnerId } }
+  );
+  return data;
+}
+
+export async function getCourseQuizApi(
+  learnerId: number,
+  courseId: number
+): Promise<QuizResponse> {
+  const { data } = await apiClient.get<QuizResponse>(
+    `/api/learners/${learnerId}/courses/${courseId}/quiz`
+  );
+  return data;
+}
+
+export async function submitCourseQuizApi(
+  learnerId: number,
+  courseId: number,
+  answers: number[]
+): Promise<QuizSubmitResult> {
+  const { data } = await apiClient.post<QuizSubmitResult>(
+    `/api/learners/${learnerId}/courses/${courseId}/quiz/submit`,
+    { answers }
+  );
+  return data;
+}
+
+export async function getAssessmentAttemptsApi(
+  learnerId: number,
+  limit = 50
+): Promise<AssessmentAttempt[]> {
+  const { data } = await apiClient.get<AssessmentAttempt[]>(
+    `/api/learners/${learnerId}/assessment-attempts`,
+    { params: { limit } }
   );
   return data;
 }

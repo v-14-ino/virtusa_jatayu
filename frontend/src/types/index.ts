@@ -502,3 +502,54 @@ export interface AiChatHistoryResponse {
   learner_id: number;
   messages: AiChatMessage[];
 }
+
+export interface QuizQuestion {
+  question_id: number;
+  question_text: string;
+  options: string[];
+  points: number;
+}
+
+export interface QuizResponse {
+  available: boolean;
+  message?: string;
+  course_id?: number;
+  title?: string;
+  skill_id?: number;
+  skill_name?: string;
+  pass_threshold?: number;
+  questions?: QuizQuestion[];
+}
+
+export interface QuizSubmitRequest {
+  answers: number[];
+}
+
+export interface QuizEnrollmentUpdate {
+  status: string;
+  assessment_score: number;
+}
+
+export interface QuizSubmitResult {
+  attempt_id: number;
+  course_id: number;
+  score: number;
+  max_score: number;
+  passed: boolean;
+  correct_count: number;
+  total_questions: number;
+  pass_threshold: number;
+  skill_verified: boolean;
+  enrollment: QuizEnrollmentUpdate | null;
+}
+
+export interface AssessmentAttempt {
+  attempt_id: number;
+  course_id: number;
+  course_title: string;
+  skill_name: string;
+  score: number;
+  max_score: number;
+  passed: boolean;
+  attempted_at: string;
+}
