@@ -6,3 +6,5 @@ venv/
 .venv/
 .env
 .DS_Store
+playwright-report/
+test-results/
