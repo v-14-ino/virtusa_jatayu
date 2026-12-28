@@ -23,3 +23,21 @@ class Config:
     JWT_ACCESS_TOKEN_EXPIRES: timedelta = timedelta(
         hours=int(os.environ.get("JWT_EXPIRES_HOURS", "24"))
     )
+
+
+def get_llm_settings() -> dict[str, str | int]:
+    raw_timeout = os.environ.get("LLM_TIMEOUT", "12").strip()
+    try:
+        timeout = int(raw_timeout)
+    except ValueError:
+        timeout = 12
+    return {
+        "provider": os.environ.get("LLM_PROVIDER", "auto").strip(),
+        "api_key": os.environ.get("LLM_API_KEY", "").strip(),
+        "model": os.environ.get("LLM_MODEL", "").strip(),
+        "base_url": os.environ.get("LLM_BASE_URL", "").strip(),
+        "timeout": timeout if timeout > 0 else 12,
+        "openai_api_key": os.environ.get("OPENAI_API_KEY", "").strip(),
+        "gemini_api_key": os.environ.get("GEMINI_API_KEY", "").strip(),
+        "ollama_base_url": os.environ.get("OLLAMA_BASE_URL", "").strip(),
+    }

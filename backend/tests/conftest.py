@@ -1,6 +1,11 @@
 import os
 
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+os.environ["LLM_PROVIDER"] = "none"
+os.environ.pop("OPENAI_API_KEY", None)
+os.environ.pop("GEMINI_API_KEY", None)
+os.environ.pop("LLM_API_KEY", None)
+os.environ.pop("OLLAMA_BASE_URL", None)
 
 from typing import Any, Callable
 

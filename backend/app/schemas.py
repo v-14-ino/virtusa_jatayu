@@ -390,6 +390,7 @@ class ResumeAnalyzeJsonRequest(BaseModel):
 class AiChatRequest(BaseModel):
     learner_id: int = Field(gt=0)
     message: str = Field(min_length=1, max_length=2000)
+    language: str = Field(default="auto", max_length=8)
 
     @field_validator("message")
     @classmethod
@@ -398,6 +399,12 @@ class AiChatRequest(BaseModel):
         if not cleaned:
             raise ValueError("message must not be blank.")
         return cleaned
+
+    @field_validator("language")
+    @classmethod
+    def normalize_language(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        return cleaned or "auto"
 
 
 class QuizSubmitRequest(BaseModel):

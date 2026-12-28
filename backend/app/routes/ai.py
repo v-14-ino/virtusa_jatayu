@@ -12,6 +12,7 @@ from app.services.ai_coach import (
 )
 from app.services.audit_service import log_action
 from app.services.gap_analyzer import load_learner_with_relations
+from app.services.lms_knowledge import LANGUAGE_MAP, LANGUAGES
 from app.services.resume_analyzer import (
     ResumeAnalyzerError,
     analyze_resume_text,
@@ -159,6 +160,11 @@ def get_resume_latest():
     return jsonify({"analysis": analysis}), 200
 
 
+@ai_bp.get("/languages")
+def get_languages():
+    return jsonify(LANGUAGES), 200
+
+
 @ai_bp.post("/chat")
 @roles_required("learner")
 def post_chat():
@@ -170,11 +176,18 @@ def post_chat():
     except ValidationError as exc:
         return _error("VALIDATION_ERROR", str(exc.errors()), 400)
 
+    if parsed.language != "auto" and parsed.language not in LANGUAGE_MAP:
+        return _error(
+            "BAD_REQUEST",
+            f"Unsupported language '{parsed.language}'.",
+            400,
+        )
+
     learner, err_resp = _resolve_owned_learner(parsed.learner_id)
     if err_resp is not None or learner is None:
         return err_resp
 
-    result = chat_with_coach(learner, parsed.message)
+    result = chat_with_coach(learner, parsed.message, language=parsed.language)
     return jsonify(result), 200
 
 
