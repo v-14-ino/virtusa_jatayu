@@ -493,9 +493,19 @@ export interface AiChatMessage {
   created_at?: string | null;
 }
 
+export interface LanguageOption {
+  code: string;
+  name: string;
+  native_name: string;
+}
+
 export interface AiChatResponse {
   reply: string;
   suggested_prompts: string[];
+  language?: string;
+  language_name?: string;
+  provider?: string;
+  topics?: string[];
 }
 
 export interface AiChatHistoryResponse {

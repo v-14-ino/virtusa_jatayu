@@ -24,6 +24,7 @@ import type {
   Enrollment,
   GapsResponse,
   HealthResponse,
+  LanguageOption,
   LatestResumeAnalysisResponse,
   Learner,
   LearnerReport,
@@ -456,13 +457,20 @@ export async function getLatestResumeAnalysisApi(
   return data;
 }
 
+export async function getAiLanguagesApi(): Promise<LanguageOption[]> {
+  const { data } = await apiClient.get<LanguageOption[]>('/api/ai/languages');
+  return data;
+}
+
 export async function sendAiChatApi(
   learnerId: number,
-  message: string
+  message: string,
+  language = 'auto'
 ): Promise<AiChatResponse> {
   const { data } = await apiClient.post<AiChatResponse>('/api/ai/chat', {
     learner_id: learnerId,
     message,
+    language,
   });
   return data;
 }

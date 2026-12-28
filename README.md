@@ -69,6 +69,18 @@ Trainers may self-register with specialization, total experience years, and 1–
 - Deactivating a user blocks login and immediately invalidates existing JWTs via per-request DB role/active verification.
 - Governance mutations (course authoring/approval/visibility, assignments, trainer/learner administration) are recorded in the audit log.
 
+### AI Coach LLM (optional)
+
+By default, the AI Career Coach runs offline using the built-in Smart LMS RAG knowledge base (no API keys required). To enable an optional external LLM, pass environment variables to Compose:
+
+```bash
+LLM_PROVIDER=openai  LLM_API_KEY=sk-...  LLM_MODEL=gpt-4o-mini
+LLM_PROVIDER=gemini  GEMINI_API_KEY=...  LLM_MODEL=gemini-2.0-flash
+LLM_PROVIDER=ollama  OLLAMA_BASE_URL=http://host.docker.internal:11434 LLM_MODEL=llama3.1
+```
+
+Supported languages: English, हिंदी (Hindi), தமிழ் (Tamil), తెలుగు (Telugu), Español (Spanish), and Français (French). If no key is set or the provider call fails, responses silently fall back to the local knowledge base.
+
 ## Git Tags & Release Notes
 
 - `v1-prototype`: initial prototype (core gap analysis, recommendations, progress, Streamlit analytics, Docker Compose)

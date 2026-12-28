@@ -31,6 +31,7 @@ import {
   clearAiChatHistoryApi,
   extractApiErrorMessage,
   getAiChatHistoryApi,
+  getAiLanguagesApi,
   getLatestResumeAnalysisApi,
   sendAiChatApi,
 } from '../api/client';
@@ -41,6 +42,7 @@ import { ProgressBar } from '../components/ProgressBar';
 import { Skeleton, SkeletonCard } from '../components/Skeleton';
 import type {
   AiChatMessage,
+  LanguageOption,
   Proficiency,
   ResumeAnalysisResult,
   SkillAssignment,
@@ -60,12 +62,80 @@ const PROFICIENCY_BADGE: Record<Proficiency, string> = {
   Advanced: 'border-emerald-200 bg-emerald-50 text-emerald-800',
 };
 
-const DEFAULT_PROMPTS = [
-  'What should I learn next?',
-  'What are my gaps?',
-  'How long will my roadmap take?',
-  'Which roles fit me best?',
+const FALLBACK_LANGUAGES: LanguageOption[] = [
+  { code: 'en', name: 'English', native_name: 'English' },
+  { code: 'hi', name: 'Hindi', native_name: 'हिंदी' },
+  { code: 'ta', name: 'Tamil', native_name: 'தமிழ்' },
+  { code: 'te', name: 'Telugu', native_name: 'తెలుగు' },
+  { code: 'es', name: 'Spanish', native_name: 'Español' },
+  { code: 'fr', name: 'French', native_name: 'Français' },
 ];
+
+const LOCALIZED_PROMPTS: Record<string, string[]> = {
+  en: [
+    'Explain Smart LMS',
+    'What should I learn next?',
+    'What are my gaps?',
+    'How do I take a quiz?',
+  ],
+  hi: [
+    'Smart LMS के बारे में विस्तार से बताएं',
+    'मुझे आगे क्या सीखना चाहिए?',
+    'मेरे स्किल गैप क्या हैं?',
+    'क्विज़ कैसे दें?',
+  ],
+  ta: [
+    'Smart LMS பற்றி விரிவாக விளக்கவும்',
+    'அடுத்து நான் என்ன கற்க வேண்டும்?',
+    'எனது திறன் இடைவெளிகள் என்ன?',
+    'வினாடி வினா எப்படி எழுதுவது?',
+  ],
+  te: [
+    'Smart LMS గురించి వివరంగా చెప్పండి',
+    'నేను తర్వాత ఏమి నేర్చుకోవాలి?',
+    'నా నైపుణ్య లోపాలు ఏమిటి?',
+    'క్విజ్ ఎలా రాయాలి?',
+  ],
+  es: [
+    'Explica Smart LMS',
+    '¿Qué debería aprender después?',
+    '¿Cuáles son mis brechas?',
+    '¿Cómo hago un cuestionario?',
+  ],
+  fr: [
+    'Expliquez Smart LMS',
+    'Que devrais-je apprendre ensuite ?',
+    'Quels sont mes écarts ?',
+    'Comment passer un quiz ?',
+  ],
+};
+
+interface ChatEntry extends AiChatMessage {
+  meta?: {
+    language_name?: string;
+    provider?: string;
+    topics?: string[];
+  };
+}
+
+// Header badge uses descriptive "Local knowledge" while per-message meta uses concise "Local"; LLM labels match in both.
+function formatProviderBadge(provider: string | undefined): string {
+  if (!provider || provider === 'local') return 'Local knowledge';
+  if (provider.startsWith('llm:')) return `LLM: ${provider.slice(4)}`;
+  return provider;
+}
+
+function formatProviderMeta(provider: string | undefined): string | null {
+  if (!provider) return null;
+  if (provider === 'local') return 'Local';
+  if (provider.startsWith('llm:')) return `LLM: ${provider.slice(4)}`;
+  return provider;
+}
+
+function getPromptsForLanguage(lang: string): string[] {
+  const key = lang === 'auto' ? 'en' : lang;
+  return LOCALIZED_PROMPTS[key] ?? LOCALIZED_PROMPTS.en;
+}
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -132,17 +202,43 @@ export function AiAssistantPage() {
   const [selectedSkillIds, setSelectedSkillIds] = useState<number[]>([]);
 
   // AI Chat Coach state
+  const [languages, setLanguages] = useState<LanguageOption[]>([]);
+  const [languagesLoading, setLanguagesLoading] = useState(true);
+  const [selectedLanguage, setSelectedLanguage] = useState<string>('auto');
+  const [lastProvider, setLastProvider] = useState<string | null>(null);
+  const [hasCustomPrompts, setHasCustomPrompts] = useState(false);
   const [chatLoading, setChatLoading] = useState(false);
   const [chatLoaded, setChatLoaded] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
-  const [messages, setMessages] = useState<AiChatMessage[]>([]);
-  const [suggestedPrompts, setSuggestedPrompts] =
-    useState<string[]>(DEFAULT_PROMPTS);
+  const [messages, setMessages] = useState<ChatEntry[]>([]);
+  const [suggestedPrompts, setSuggestedPrompts] = useState<string[]>(
+    LOCALIZED_PROMPTS.en
+  );
   const [chatInput, setChatInput] = useState('');
   const [sending, setSending] = useState(false);
   const [showClearModal, setShowClearModal] = useState(false);
   const [clearingChat, setClearingChat] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLanguagesLoading(true);
+    getAiLanguagesApi()
+      .then((list) => {
+        if (!active) return;
+        setLanguages(Array.isArray(list) && list.length > 0 ? list : FALLBACK_LANGUAGES);
+      })
+      .catch(() => {
+        if (!active) return;
+        setLanguages(FALLBACK_LANGUAGES);
+      })
+      .finally(() => {
+        if (active) setLanguagesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const syncSelectedSkills = useCallback((result: ResumeAnalysisResult | null) => {
     if (!result) {
@@ -301,7 +397,7 @@ export function AiAssistantPage() {
     const trimmed = chatInput.trim();
     if (learnerId === null || !trimmed || sending) return;
 
-    const optimisticUser: AiChatMessage = {
+    const optimisticUser: ChatEntry = {
       role: 'user',
       content: trimmed,
       created_at: new Date().toISOString(),
@@ -311,17 +407,25 @@ export function AiAssistantPage() {
     setChatError(null);
     setSending(true);
     try {
-      const res = await sendAiChatApi(learnerId, trimmed);
+      const res = await sendAiChatApi(learnerId, trimmed, selectedLanguage);
+      const responseProvider = res.provider ?? 'local';
+      setLastProvider(responseProvider);
       setMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
           content: res.reply,
           created_at: new Date().toISOString(),
+          meta: {
+            language_name: res.language_name,
+            provider: responseProvider,
+            topics: res.topics,
+          },
         },
       ]);
       if (Array.isArray(res.suggested_prompts) && res.suggested_prompts.length > 0) {
         setSuggestedPrompts(res.suggested_prompts);
+        setHasCustomPrompts(true);
       }
     } catch (err) {
       const msg = extractApiErrorMessage(err);
@@ -345,13 +449,22 @@ export function AiAssistantPage() {
     try {
       await clearAiChatHistoryApi(learnerId);
       setMessages([]);
-      setSuggestedPrompts(DEFAULT_PROMPTS);
+      setLastProvider(null);
+      setHasCustomPrompts(false);
+      setSuggestedPrompts(getPromptsForLanguage(selectedLanguage));
       setShowClearModal(false);
       toast.success('Chat history cleared.');
     } catch (err) {
       toast.error(extractApiErrorMessage(err));
     } finally {
       setClearingChat(false);
+    }
+  };
+
+  const handleLanguageChange = (nextLang: string) => {
+    setSelectedLanguage(nextLang);
+    if (!hasCustomPrompts || messages.length === 0) {
+      setSuggestedPrompts(getPromptsForLanguage(nextLang));
     }
   };
 
@@ -847,24 +960,48 @@ export function AiAssistantPage() {
 
       {activeTab === 'chat' && (
         <section className="lms-card flex flex-col space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
                 AI Career Coach
               </h2>
               <p className="text-xs text-slate-500">
-                Grounded in your skills, gaps, roadmap, progress, and latest resume analysis.
+                Grounded in your skills, gaps, roadmap, progress, resume, and Smart LMS knowledge base.
               </p>
             </div>
-            <button
-              type="button"
-              disabled={messages.length === 0}
-              onClick={() => setShowClearModal(true)}
-              className="lms-btn-secondary py-1.5 text-xs"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Clear Chat</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {lastProvider && (
+                <span className="lms-badge border-slate-200 bg-slate-100 text-slate-700">
+                  {formatProviderBadge(lastProvider)}
+                </span>
+              )}
+              {languagesLoading ? (
+                <Skeleton className="h-8 w-36 rounded-lg" />
+              ) : (
+                <select
+                  aria-label="Language"
+                  value={selectedLanguage}
+                  onChange={(e) => handleLanguageChange(e.target.value)}
+                  className="lms-input w-auto max-w-full py-1.5 text-xs font-medium"
+                >
+                  <option value="auto">Auto-detect</option>
+                  {languages.map((lang) => (
+                    <option key={lang.code} value={lang.code}>
+                      {lang.native_name} ({lang.name})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                disabled={messages.length === 0}
+                onClick={() => setShowClearModal(true)}
+                className="lms-btn-secondary py-1.5 text-xs"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Clear Chat</span>
+              </button>
+            </div>
           </div>
 
           {chatError && (
@@ -895,26 +1032,41 @@ export function AiAssistantPage() {
             ) : messages.length === 0 ? (
               <div className="space-y-4">
                 <div className="max-w-lg rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed text-slate-800 shadow-sm">
-                  Hi {learner?.name ?? 'there'}! I can help you understand your skill gaps, plan your learning roadmap, and prepare your resume. Try one of the questions below.
+                  Hi {learner?.name ?? 'there'}! I can explain all of Smart LMS (roles, features, roadmap, quizzes, reports, and AI resume analyzer) as well as your skill gaps and next steps — in 6 languages (English, हिंदी, தமிழ், తెలుగు, Español, Français). Try one of the questions below.
                 </div>
               </div>
             ) : (
-              messages.map((msg, idx) => (
-                <div
-                  key={msg.id ?? `local-${idx}`}
-                  className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                >
+              messages.map((msg, idx) => {
+                const providerMeta = formatProviderMeta(msg.meta?.provider);
+                const metaParts: string[] = [];
+                if (msg.meta?.language_name) metaParts.push(msg.meta.language_name);
+                if (providerMeta) metaParts.push(providerMeta);
+                const metaTopics = msg.meta?.topics ?? [];
+                return (
                   <div
-                    className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap sm:max-w-[75%] ${
-                      msg.role === 'user'
-                        ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'border border-slate-200 bg-white text-slate-900 shadow-sm'
-                    }`}
+                    key={msg.id ?? `local-${idx}`}
+                    className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
                   >
-                    {msg.content}
+                    <div
+                      className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap sm:max-w-[75%] ${
+                        msg.role === 'user'
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : 'border border-slate-200 bg-white text-slate-900 shadow-sm'
+                      }`}
+                    >
+                      {msg.content}
+                    </div>
+                    {msg.role === 'assistant' && metaParts.length > 0 && (
+                      <p className="mt-1 px-1 text-[11px] text-slate-500">
+                        {metaParts.join(' · ')}
+                        {metaTopics.length > 0
+                          ? ` · Topics: ${metaTopics.join(', ')}`
+                          : ''}
+                      </p>
+                    )}
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
             {sending && (
               <div className="flex justify-start">

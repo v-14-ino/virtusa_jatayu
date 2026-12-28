@@ -94,3 +94,46 @@ test('alex analyzes pasted resume and chats with AI coach without altering profi
 
   await expect(page.getByText(/Power BI/i).last()).toBeVisible();
 });
+
+test('explains Smart LMS in English, Hindi, and Tamil', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Email').fill('alex@example.com');
+  await page.getByLabel(/^Password/i).fill('Learner@123');
+  await page.locator('form button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.locator('aside').getByRole('link', { name: /AI Assistant/i }).click();
+  await expect(page).toHaveURL(/\/assistant$/);
+  await page.getByRole('button', { name: /AI Chat Coach/i }).click();
+
+  const langSelect = page.getByLabel('Language');
+  await expect(langSelect).toHaveValue('auto');
+
+  const chatInput = page.getByLabel('Chat message');
+  const sendButton = page.locator('form button[type="submit"]');
+
+  await chatInput.fill('Explain Smart LMS');
+  await sendButton.click();
+  const englishReply = page.locator('div.whitespace-pre-wrap').last();
+  await expect(englishReply).toContainText('Smart LMS');
+  await expect(englishReply).toContainText(/Learner|Trainer|Admin/);
+  await expect(page.getByText(/Local knowledge|LLM:/).first()).toBeVisible();
+
+  await langSelect.selectOption('hi');
+  await chatInput.fill('Explain Smart LMS');
+  await sendButton.click();
+  await expect(async () => {
+    const text = (await page.locator('div.whitespace-pre-wrap').last().innerText()).trim();
+    expect(text).toMatch(/[\u0900-\u097F]/);
+    expect(text.length).toBeGreaterThan(20);
+  }).toPass();
+
+  await langSelect.selectOption('ta');
+  await chatInput.fill('Explain Smart LMS');
+  await sendButton.click();
+  await expect(async () => {
+    const text = (await page.locator('div.whitespace-pre-wrap').last().innerText()).trim();
+    expect(text).toMatch(/[\u0B80-\u0BFF]/);
+    expect(text.length).toBeGreaterThan(20);
+  }).toPass();
+});
