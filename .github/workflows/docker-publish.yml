@@ -59,3 +59,16 @@ jobs:
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/smartlms:analytics
             ${{ secrets.DOCKERHUB_USERNAME }}/smartlms:analytics-${{ github.sha }}
+
+      # Step 4d: Build and push all-in-one image
+      - name: Build and push all-in-one image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile.allinone
+          push: true
+          build-args: |
+            VITE_API_BASE_URL=http://localhost:5000
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/smartlms:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/smartlms:allinone

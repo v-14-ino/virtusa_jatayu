@@ -25,6 +25,15 @@ docker compose up -d
 
 Postgres binds host port `5433` to avoid colliding with a local PostgreSQL instance on `5432`; containers connect internally via `db:5432`. A fresh volume automatically seeds the catalog (61 roles, 105 skills, 126 courses) and demo accounts.
 
+### Run everything from Docker Hub with one image
+
+```bash
+docker pull pmvin0/smartlms:latest
+docker run -d --name smartlms-all -p 3000:80 -p 5000:5000 -p 8501:8501 pmvin0/smartlms:latest
+```
+
+Open Frontend (`http://localhost:3000`), API (`http://localhost:5000/api/health`), and Analytics (`http://localhost:8501`). Stop with `docker rm -f smartlms-all`.
+
 ## Seeded Accounts
 
 | Email | Password | Role | Notes |
