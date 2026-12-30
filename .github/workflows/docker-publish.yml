@@ -33,8 +33,8 @@ jobs:
           file: ./backend/Dockerfile
           push: true
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/smart-lms:backend
-            ${{ secrets.DOCKERHUB_USERNAME }}/smart-lms:backend-${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/smartlms:backend
+            ${{ secrets.DOCKERHUB_USERNAME }}/smartlms:backend-${{ github.sha }}
 
       # Step 4b: Build and push frontend image
       - name: Build and push frontend image
@@ -46,8 +46,8 @@ jobs:
           build-args: |
             VITE_API_BASE_URL=http://localhost:5000
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/smart-lms:frontend
-            ${{ secrets.DOCKERHUB_USERNAME }}/smart-lms:frontend-${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/smartlms:frontend
+            ${{ secrets.DOCKERHUB_USERNAME }}/smartlms:frontend-${{ github.sha }}
 
       # Step 4c: Build and push analytics image
       - name: Build and push analytics image
@@ -57,5 +57,5 @@ jobs:
           file: ./analytics/Dockerfile
           push: true
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/smart-lms:analytics
-            ${{ secrets.DOCKERHUB_USERNAME }}/smart-lms:analytics-${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/smartlms:analytics
+            ${{ secrets.DOCKERHUB_USERNAME }}/smartlms:analytics-${{ github.sha }}
