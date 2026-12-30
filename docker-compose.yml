@@ -16,7 +16,7 @@ services:
       retries: 10
 
   backend:
-    build: ./backend
+    image: pmvin0/smartlms:backend
     environment:
       DATABASE_URL: postgresql://lms_user:lms_pass@db:5432/smart_lms
       LLM_PROVIDER: ${LLM_PROVIDER:-auto}
@@ -34,17 +34,14 @@ services:
     restart: on-failure
 
   frontend:
-    build:
-      context: ./frontend
-      args:
-        VITE_API_BASE_URL: http://localhost:5000
+    image: pmvin0/smartlms:frontend
     ports:
       - "3000:80"
     depends_on:
       - backend
 
   analytics:
-    build: ./analytics
+    image: pmvin0/smartlms:analytics
     environment:
       DATABASE_URL: postgresql://lms_user:lms_pass@db:5432/smart_lms
       API_BASE_URL: http://backend:5000
