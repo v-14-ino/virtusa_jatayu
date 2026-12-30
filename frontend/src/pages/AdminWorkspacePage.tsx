@@ -586,7 +586,7 @@ export function AdminWorkspacePage() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Admin Workspace
+              Admin Workspaces
             </h1>
             {user && (
               <span className="lms-badge border-violet-200 bg-violet-50 text-violet-800">
